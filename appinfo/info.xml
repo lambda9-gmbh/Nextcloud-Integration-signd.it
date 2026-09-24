@@ -26,7 +26,7 @@ Starten Sie Signaturprozesse direkt aus Ihrem Dateibrowser, verfolgen Sie den Si
 - Unterzeichnete Dokumente direkt in Ihre Cloud herunterladen
 - Admin-Einstellungen für API-Key-Verwaltung
 ]]></description>
-    <version>2.1.0</version>
+    <version>2.2.0</version>
     <licence>AGPL-3.0-or-later</licence>
     <author mail="support@lambda9.de" homepage="https://lambda9.de">lambda9 GmbH</author>
     <namespace>IntegrationSignd</namespace>
@@ -40,7 +40,7 @@ Starten Sie Signaturprozesse direkt aus Ihrem Dateibrowser, verfolgen Sie den Si
 
     <dependencies>
         <php min-version="8.2" max-version="8.5"/>
-        <nextcloud min-version="33" max-version="34"/>
+        <nextcloud min-version="33" max-version="35"/>
     </dependencies>
 
     <navigations>
