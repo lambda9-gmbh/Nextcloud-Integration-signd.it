@@ -52,6 +52,7 @@
         "Fallback folder in each initiator’s files": "Folder zapasowy w plikach osoby inicjującej",
         "File": "Plik",
         "File:": "Plik:",
+        "For reliable automatic checks, select Cron for Nextcloud background jobs. Automatic checks cannot run more often than cron.php.": "Aby automatyczne sprawdzanie działało niezawodnie, wybierz opcję Cron dla zadań w tle w Nextcloud. Automatyczne sprawdzanie nie może odbywać się częściej niż uruchamianie skryptu cron.php.",
         "From": "Od",
         "Full name": "Imię i nazwisko",
         "Group transfers": "Przesyłanie grupowe",

@@ -31,6 +31,16 @@ async function settings(status: TransferStatus) {
 describe('TransferSettings', () => {
 	afterEach(() => vi.restoreAllMocks())
 
+	it('explains the Nextcloud cron requirement alongside the polling interval', async () => {
+		const wrapper = await settings(defaults)
+		expect(wrapper.find('#signd-cron-hint').exists()).toBe(false)
+		await wrapper.get('input[type=checkbox]').setValue(true)
+		const interval = wrapper.get('input[type=number]')
+		const hint = wrapper.get('#' + interval.attributes('aria-describedby'))
+		expect(hint.text()).toContain('select Cron for Nextcloud background jobs')
+		expect(hint.text()).toContain('cannot run more often than cron.php')
+	})
+
 	it('requires a fallback folder and keeps the selected import option after saving', async () => {
 		const wrapper = await settings(defaults)
 		expect(wrapper.find('select').exists()).toBe(false)

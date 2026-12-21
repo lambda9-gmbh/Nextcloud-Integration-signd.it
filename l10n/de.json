@@ -52,6 +52,7 @@
         "Fallback folder in each initiator’s files": "Ausweichordner im persönlichen Dateibereich des Initiators",
         "File": "Datei",
         "File:": "Datei:",
+        "For reliable automatic checks, select Cron for Nextcloud background jobs. Automatic checks cannot run more often than cron.php.": "Für zuverlässige automatische Abrufe muss in Nextcloud unter „Hintergrundaufgaben“ die Option „Cron“ ausgewählt sein. Die App kann neue PDFs höchstens so oft automatisch abrufen, wie cron.php ausgeführt wird.",
         "From": "Von",
         "Full name": "Vollständiger Name",
         "Group transfers": "Sammelvorgänge",

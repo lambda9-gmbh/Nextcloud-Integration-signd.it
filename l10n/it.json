@@ -52,6 +52,7 @@
         "Fallback folder in each initiator’s files": "Cartella alternativa nei file di chi avvia il processo",
         "File": "File",
         "File:": "File:",
+        "For reliable automatic checks, select Cron for Nextcloud background jobs. Automatic checks cannot run more often than cron.php.": "Per garantire controlli automatici affidabili, seleziona Cron per le attività in background di Nextcloud. La frequenza dei controlli automatici non può superare quella di esecuzione di cron.php.",
         "From": "Da",
         "Full name": "Nome completo",
         "Group transfers": "Trasferimenti di gruppo",

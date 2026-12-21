@@ -51,6 +51,7 @@ OC.L10N.register('integration_signd', {
     "Fallback folder in each initiator’s files": "Pasta alternativa nos ficheiros de quem iniciou o processo",
     "File": "Ficheiro",
     "File:": "Ficheiro:",
+    "For reliable automatic checks, select Cron for Nextcloud background jobs. Automatic checks cannot run more often than cron.php.": "Para garantir verificações automáticas fiáveis, selecione Cron para as tarefas em segundo plano do Nextcloud. As verificações automáticas não podem ocorrer com mais frequência do que a execução de cron.php.",
     "From": "De",
     "Full name": "Nome completo",
     "Group transfers": "Transferências em grupo",

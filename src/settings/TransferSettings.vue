@@ -13,10 +13,14 @@
                         {{ t('integration_signd', 'Automatically save finished PDFs in Nextcloud') }}
                     </label>
                     <template v-if="options.enabled">
-                        <label>
-                            {{ t('integration_signd', 'Polling interval in minutes') }}
-                            <input v-model.number="options.interval" type="number" min="1" max="1440" required>
-                        </label>
+                        <div class="polling-interval">
+                            <label for="signd-polling-interval">{{ t('integration_signd', 'Polling interval in minutes') }}</label>
+                            <input id="signd-polling-interval" v-model.number="options.interval"
+                                type="number" min="1" max="1440" required aria-describedby="signd-cron-hint">
+                            <p id="signd-cron-hint">
+                                {{ t('integration_signd', 'For reliable automatic checks, select Cron for Nextcloud background jobs. Automatic checks cannot run more often than cron.php.') }}
+                            </p>
+                        </div>
                         <label>
                             {{ t('integration_signd', 'Fallback folder in each initiator’s files') }}
                             <input v-model.trim="options.folder" type="text" placeholder="signd.it" required maxlength="1024">
@@ -192,7 +196,7 @@ export default defineComponent({
 form {
     max-width: 620px;
 }
-fieldset, section, label:not(.choice) {
+fieldset, section, label:not(.choice), .polling-interval {
     display: grid;
     gap: 6px;
 }
@@ -208,6 +212,10 @@ fieldset, section {
 }
 input[type="number"] {
     width: 110px;
+}
+#signd-cron-hint {
+    color: var(--color-text-maxcontrast);
+    margin: 0;
 }
 input[type="text"], select {
     max-width: 100%;
