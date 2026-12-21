@@ -89,7 +89,7 @@ class TransferService {
                 $blocked = in_array($code, ['TRANSFER_OWNER', 'TRANSFER_GONE', 'SIGND_UNAUTHORIZED'], true);
                 $transfer->setErrorCode($code);
                 $transfer->setAttempts($attempts);
-                $transfer->setNextTry($blocked ? 2147483647 : $this->time->getTime() + min(86400, 300 * 2 ** min(9, $attempts - 1)));
+                $transfer->setNextTry($blocked ? Transfer::MANUAL_RETRY : $this->time->getTime() + min(86400, 300 * 2 ** min(9, $attempts - 1)));
                 $this->transfers->update($transfer);
                 $this->logger->warning('Transfer {id} failed: {code}', ['id' => $id, 'code' => $code]);
             }
@@ -107,7 +107,8 @@ class TransferService {
         }
         return match (true) {
             $e instanceof DoesNotExistException, $e instanceof \DomainException => 'TRANSFER_OWNER',
-            $e instanceof NotPermittedException, $e instanceof \OCP\Files\NotEnoughSpaceException => 'STORAGE_ERROR',
+            $e instanceof NotPermittedException => 'TRANSFER_WRITE',
+            $e instanceof \OCP\Files\NotEnoughSpaceException => 'TRANSFER_SPACE',
             default => 'TRANSFER_FAILED',
         };
     }

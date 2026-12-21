@@ -47,7 +47,7 @@ The app saves the PDF beside the current source file. If the file was deleted, i
 
 The original name is followed by "_signed" or "_rejected", a short document ID for groups and a number if needed to avoid collisions. Only the initiator can save a PDF manually. Deleting a saved PDF does not trigger an automatic replacement.
 
-Check **Automatic PDF transfers** for the last successful check, pending transfers and errors. After correcting a problem, use **Retry** on the affected document. Recovery depends on the PDF still being available on signd.it.
+Under **Automatic PDF transfers**, expand **Pending transfers** to see each document, its initiator, the last error or waiting status, the number of attempts and the next retry. Select **Transfer now** for a queued PDF or **Retry** after correcting a problem. Both actions affect only that document. Recovery depends on the PDF still being available on signd.it. The counter disappears when the queue is empty.
 
 ### Viewing status
 

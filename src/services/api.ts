@@ -48,6 +48,8 @@ export const errorCodeMessages: Record<string, () => string> = {
 	SIGND_UNREACHABLE: () => t('integration_signd', 'Cannot reach the signd.it server. Please try again later.'),
 	SIGND_UNAUTHORIZED: () => t('integration_signd', 'The signd.it API key is no longer valid. Please contact your administrator.'),
 	STORAGE_ERROR: () => t('integration_signd', 'Not enough storage space or insufficient permissions. Please free up space and try again.'),
+	TRANSFER_WRITE: () => t('integration_signd', 'Cannot write to the destination folder.'),
+	TRANSFER_SPACE: () => t('integration_signd', 'Not enough storage space.'),
 	FILE_NOT_FOUND: () => t('integration_signd', 'The original file no longer exists in Nextcloud.'),
 	TRANSFER_OWNER: () => t('integration_signd', 'No matching process for this user.'),
 	TRANSFER_GONE: () => t('integration_signd', 'The document is no longer available on signd.it.'),
@@ -124,12 +126,22 @@ export interface TransferOptions {
     mode: 'INDIVIDUAL' | 'COMPLETE'
 }
 
+export interface PendingTransfer {
+    documentId: string
+    filename: string | null
+    userId: string
+    code: string | null
+    attempts: number
+    nextTry: number | null
+}
+
 export interface TransferStatus extends TransferOptions {
     pending: number
-    moreErrors?: boolean
+    offset: number
+    limit: number
     lastSuccess: number | null
     syncError: string | null
-    errors: { documentId: string; code: string; attempts: number }[]
+    transfers: PendingTransfer[]
 }
 
 export const transferApi = {
@@ -139,8 +151,8 @@ export const transferApi = {
     async save(options: TransferOptions): Promise<TransferStatus> {
         return (await axios.post(`${baseUrl}/settings/transfers`, options)).data
     },
-    async retry(documentId = ''): Promise<TransferStatus> {
-        return (await axios.post(`${baseUrl}/settings/transfers/retry`, { documentId })).data
+    async retry(documentId = '', offset = 0): Promise<TransferStatus> {
+        return (await axios.post(`${baseUrl}/settings/transfers/retry`, { documentId, offset })).data
     },
 }
 

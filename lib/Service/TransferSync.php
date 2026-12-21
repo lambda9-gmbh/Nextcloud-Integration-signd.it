@@ -14,6 +14,7 @@ use OCP\Lock\ILockingProvider;
 use Psr\Log\LoggerInterface;
 
 class TransferSync {
+    private const PAGE_SIZE = 50;
     private const DEFAULTS = [
         'enabled' => false, 'interval' => 5, 'folder' => '',
         'includeRejected' => false, 'mode' => 'INDIVIDUAL', 'backfill' => false,
@@ -39,7 +40,24 @@ class TransferSync {
         if ($state['enabled'] && $state['source'] !== $this->source()) {
             $state['syncError'] = 'TRANSFER_SOURCE';
         }
-        return array_intersect_key($state, self::DEFAULTS) + $this->mapper->summary($offset);
+        $pending = $this->mapper->countPending();
+        // A successful retry can remove the last item on the current page.
+        $lastPage = intdiv(max(0, $pending - 1), self::PAGE_SIZE);
+        $offset = min($lastPage, intdiv(max(0, $offset), self::PAGE_SIZE)) * self::PAGE_SIZE;
+        $items = $pending ? $this->mapper->pendingPage($offset, self::PAGE_SIZE) : [];
+        return array_intersect_key($state, self::DEFAULTS) + [
+            'pending' => $pending,
+            'offset' => $offset,
+            'limit' => self::PAGE_SIZE,
+            'transfers' => array_map(static fn (Transfer $item) => [
+                'documentId' => $item->getDocumentId(),
+                'filename' => $item->getFilename(),
+                'userId' => $item->getUserId(),
+                'code' => $item->getErrorCode(),
+                'attempts' => $item->getAttempts(),
+                'nextTry' => $item->getNextTry() === Transfer::MANUAL_RETRY ? null : $item->getNextTry(),
+            ], $items),
+        ];
     }
 
     public function configure(bool $enabled, int $interval, string $folder, bool $includeRejected, string $mode, bool $backfill): void {

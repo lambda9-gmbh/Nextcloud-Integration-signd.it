@@ -11,7 +11,7 @@ and the requirements of the [Nextcloud Appstore Metadata specification](https://
 ### Added
 
 - Optional automatic PDF transfers via Nextcloud background jobs (#22777). Administrators can set the interval, fallback folder, rejection policy and group behavior, and choose at any time whether to import earlier results.
-- Persistent transfer queue with per-document retries, last successful check and error details in the admin settings.
+- Expandable list of pending PDF transfers with per-document retries, error details, attempt counts and retry times in the admin settings.
 - Saved locations and links for individual PDFs in the file sidebar and process overview.
 
 ### Changed

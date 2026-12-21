@@ -88,7 +88,10 @@ Nextcloud cron determines the minimum effective interval. Each run reads up to
 five pages of 100 results and processes up to 25 due PDFs. Each page and its
 cursor commit together. Transient errors initially retry after five minutes,
 doubling up to one day. Missing ownership, expired documents and authorization
-errors require an explicit retry. The admin view lists errors in pages of 50.
+errors require an explicit retry. The admin view lists all pending documents
+in pages of 50. A document retry bypasses its waiting period and refreshes
+the current page without polling the feed. A failed feed check remains visible
+even when the queue is empty.
 
 For a smoke test, start a PDF from Files, move it and finish signing. Use
 "Check now" or run the registered DownloadFinishedJob via occ.

@@ -69,6 +69,45 @@ class TransferSyncTest extends TestCase {
         $this->sync->configure(true, 5, '../outside', false, 'INDIVIDUAL', false);
     }
 
+    public function testStatusIncludesQueuedScheduledAndBlockedDocuments(): void {
+        $this->mapper->method('countPending')->willReturn(3);
+        $this->mapper->expects(self::once())->method('pendingPage')->with(0, 50)->willReturn([
+            Transfer::fromParams([
+                'documentId' => 'queued', 'filename' => 'Contract.pdf', 'userId' => 'alice',
+                'reservedPath' => '/alice/files/private', 'checksum' => 'private',
+            ]),
+            Transfer::fromParams([
+                'documentId' => 'scheduled', 'attempts' => 2, 'errorCode' => 'TRANSFER_WRITE', 'nextTry' => 10600,
+            ]),
+            Transfer::fromParams([
+                'documentId' => 'blocked', 'attempts' => 1, 'errorCode' => 'TRANSFER_GONE', 'nextTry' => Transfer::MANUAL_RETRY,
+            ]),
+        ]);
+        $status = $this->sync->status();
+        self::assertSame(3, $status['pending']);
+        self::assertSame([
+            'documentId' => 'queued', 'filename' => 'Contract.pdf', 'userId' => 'alice',
+            'code' => null, 'attempts' => 0, 'nextTry' => 0,
+        ], $status['transfers'][0]);
+        self::assertSame('TRANSFER_WRITE', $status['transfers'][1]['code']);
+        self::assertSame(2, $status['transfers'][1]['attempts']);
+        self::assertSame(10600, $status['transfers'][1]['nextTry']);
+        self::assertNull($status['transfers'][2]['nextTry']);
+    }
+
+    public function testRetryProcessesOnlySelectedDocumentAndClampsEmptyLastPage(): void {
+        $this->pages = [['nextCursor' => 'start']];
+        $this->sync->configure(true, 5, 'Final', false, 'INDIVIDUAL', false);
+        $this->mapper->method('countPending')->willReturn(51, 50, 0);
+        $this->mapper->expects(self::exactly(2))->method('pendingPage')->willReturn([]);
+        self::assertSame(50, $this->sync->status(50)['offset']);
+        $this->transfers->expects(self::once())->method('automatic')->with('selected', true);
+        $this->sync->retry('selected');
+        self::assertSame(0, $this->sync->status(50)['offset']);
+        self::assertSame([], $this->sync->status()['transfers']);
+        self::assertCount(1, $this->calls);
+    }
+
     public function testBoundaryPagingGroupAndInterval(): void {
         $this->pages = [
             ['nextCursor' => 'start'],

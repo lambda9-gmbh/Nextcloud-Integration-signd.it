@@ -124,7 +124,7 @@ class TransferServiceTest extends TestCase {
         $this->api->expects(self::never())->method('getFinishedPdf');
         $this->service->automatic('child');
         self::assertSame('TRANSFER_OWNER', $this->job->getErrorCode());
-        self::assertSame(2147483647, $this->job->getNextTry());
+        self::assertSame(Transfer::MANUAL_RETRY, $this->job->getNextTry());
     }
 
     public function testBackoffAndForcedRetry(): void {
@@ -136,7 +136,7 @@ class TransferServiceTest extends TestCase {
             return $this->pdf();
         });
         $this->service->automatic('child');
-        self::assertSame('STORAGE_ERROR', $this->job->getErrorCode());
+        self::assertSame('TRANSFER_WRITE', $this->job->getErrorCode());
         self::assertSame(1300, $this->job->getNextTry());
         $this->service->automatic('child');
         self::assertSame(1, $this->job->getAttempts());
@@ -153,5 +153,9 @@ class TransferServiceTest extends TestCase {
         );
         $this->service->automatic('child');
         self::assertSame('TRANSFER_GONE', $this->job->getErrorCode());
+    }
+
+    public function testInsufficientSpaceHasItsOwnErrorCode(): void {
+        self::assertSame('TRANSFER_SPACE', TransferService::errorCode(new \OCP\Files\NotEnoughSpaceException()));
     }
 }

@@ -4,11 +4,15 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import TransferSettings from '@/settings/TransferSettings.vue'
-import { transferApi, type TransferStatus } from '@/services/api'
+import { transferApi, type PendingTransfer, type TransferStatus } from '@/services/api'
 
 const defaults: TransferStatus = {
 	enabled: false, interval: 5, folder: '', mode: 'INDIVIDUAL', includeRejected: false, backfill: false,
-	lastSuccess: null, syncError: null, pending: 0, errors: [],
+	lastSuccess: null, syncError: null, pending: 0, offset: 0, limit: 50, transfers: [],
+}
+
+const queued: PendingTransfer = {
+	documentId: 'pdf-1', filename: 'Contract.pdf', userId: 'alice', attempts: 0, nextTry: 0, code: null,
 }
 
 async function settings(status: TransferStatus) {
@@ -63,27 +67,66 @@ describe('TransferSettings', () => {
 		expect(wrapper.findAll<HTMLInputElement>('input[type=checkbox]')[2].element.checked).toBe(false)
 	})
 
-	it('queries later pages of failed transfers', async () => {
-		const status = { ...defaults, enabled: true, folder: 'Final' }
-		const wrapper = await settings({ ...status, moreErrors: true })
-		vi.mocked(transferApi.status).mockResolvedValueOnce(status)
+	it('hides an empty queue without hiding sync errors or the check action', async () => {
+		const wrapper = await settings({ ...defaults, enabled: true, syncError: 'TRANSFER_FAILED' })
+		expect(wrapper.find('summary').exists()).toBe(false)
+		expect(wrapper.text()).not.toContain('Pending transfers')
+		expect(wrapper.text()).toContain('Transfer failed')
+		expect(wrapper.text()).toContain('Check now')
+	})
+
+	it('shows queued, scheduled and blocked documents with their individual retry state', async () => {
+		const nextTry = Math.floor(Date.now() / 1000) + 3600
+		const wrapper = await settings({
+			...defaults, enabled: true, pending: 3, transfers: [
+				queued,
+				{ ...queued, documentId: 'pdf-2', code: 'TRANSFER_WRITE', attempts: 2, nextTry },
+				{ ...queued, documentId: 'pdf-3', filename: null, userId: '', code: 'TRANSFER_GONE', attempts: 1, nextTry: null },
+			],
+		})
+		expect(wrapper.get('summary').text()).toBe('Pending transfers: 3')
+		const rows = wrapper.findAll('tbody tr')
+		expect(rows).toHaveLength(3)
+		expect(rows[0].get('th').text()).toContain('Contract.pdf')
+		expect(rows[0].get('small').text()).toBe('pdf-1')
+		expect(rows[0].findAll('td').map(cell => cell.text())).toEqual([
+			'alice', 'Waiting for processing', '0', 'Next cron run', 'Transfer now',
+		])
+		expect(rows[1].text()).toContain('Cannot write to the destination folder.')
+		expect(rows[1].text()).toContain(new Date(nextTry * 1000).toLocaleString())
+		expect(rows[1].findAll('td')[2].text()).toBe('2')
+		expect(rows[2].text()).toContain('pdf-3')
+		expect(rows[2].text()).toContain('Unknown')
+		expect(rows[2].text()).toContain('no longer available')
+		expect(rows[2].text()).toContain('Manual retry required')
+		expect(rows[2].get('button').text()).toBe('Retry')
+	})
+
+	it('keeps the page on an individual retry and accepts a smaller queue from the server', async () => {
+		const status = { ...defaults, enabled: true, folder: 'Final', pending: 51, transfers: [queued] }
+		const wrapper = await settings(status)
+		const last = { ...queued, documentId: 'pdf-51', code: 'TRANSFER_SPACE', attempts: 1 }
+		vi.mocked(transferApi.status).mockResolvedValueOnce({ ...status, offset: 50, transfers: [last] })
 		await wrapper.findAll('button').find(b => b.text() === 'Next')!.trigger('click')
 		await flushPromises()
 		expect(transferApi.status).toHaveBeenLastCalledWith(50)
-		expect(wrapper.text()).toContain('Previous')
+		expect(wrapper.text()).toContain('Not enough storage space.')
+		const retry = vi.spyOn(transferApi, 'retry').mockResolvedValue({ ...status, pending: 50 })
+		await wrapper.get('tbody button').trigger('click')
+		await flushPromises()
+		expect(retry).toHaveBeenCalledWith('pdf-51', 50)
+		expect(wrapper.text()).not.toContain('pdf-51')
+		expect(wrapper.find('.signd-pagination').exists()).toBe(false)
 	})
 
-	it('shows failed documents and refreshes the queue after retry', async () => {
+	it('can transfer a queued PDF immediately and hides the counter after success', async () => {
 		const status = { ...defaults, enabled: true, folder: 'Final' }
-		const wrapper = await settings({
-			...status, pending: 1, errors: [{ code: 'TRANSFER_GONE', documentId: 'pdf-1', attempts: 2 }],
-		})
-		expect(wrapper.text()).toContain('no longer available')
+		const wrapper = await settings({ ...status, pending: 1, transfers: [queued] })
 		const retry = vi.spyOn(transferApi, 'retry').mockResolvedValue(status)
-		await wrapper.get('li button').trigger('click')
+		await wrapper.get('tbody button').trigger('click')
 		await flushPromises()
-		expect(retry).toHaveBeenCalledWith('pdf-1')
-		expect(wrapper.text()).toContain('Pending transfers: 0')
-		expect(wrapper.find('li').exists()).toBe(false)
+		expect(retry).toHaveBeenCalledWith('pdf-1', 0)
+		expect(wrapper.text()).not.toContain('Pending transfers')
+		expect(wrapper.find('details').exists()).toBe(false)
 	})
 })

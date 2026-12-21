@@ -34,12 +34,12 @@ class TransferController extends Controller {
         }
     }
 
-    public function retry(string $documentId = ''): JSONResponse {
+    public function retry(string $documentId = '', int $offset = 0): JSONResponse {
         if ($documentId === '') {
             $this->sync->run(true);
         } else {
             $this->sync->retry($documentId);
         }
-        return $this->status();
+        return $this->status($offset);
     }
 }

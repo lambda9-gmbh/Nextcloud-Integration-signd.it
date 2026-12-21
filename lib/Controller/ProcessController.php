@@ -277,7 +277,7 @@ class ProcessController extends Controller {
             $code = TransferService::errorCode($e);
             $status = match ($code) {
                 'TRANSFER_OWNER' => Http::STATUS_FORBIDDEN,
-                'STORAGE_ERROR' => Http::STATUS_INSUFFICIENT_STORAGE,
+                'TRANSFER_WRITE', 'TRANSFER_SPACE' => Http::STATUS_INSUFFICIENT_STORAGE,
                 'PDF_NOT_READY' => Http::STATUS_LOCKED,
                 'TRANSFER_GONE' => Http::STATUS_NOT_FOUND,
                 default => Http::STATUS_BAD_GATEWAY,

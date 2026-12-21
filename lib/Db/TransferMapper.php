@@ -79,20 +79,17 @@ class TransferMapper extends QBMapper {
         return $this->findEntities($qb);
     }
 
-    public function summary(int $offset = 0): array {
+    public function countPending(): int {
         $qb = $this->pending();
         $qb->select($qb->func()->count('id'));
-        $count = (int)$qb->executeQuery()->fetchOne();
-        $qb = $this->pending();
-        $qb->andWhere($qb->expr()->isNotNull('error_code'))->orderBy('id', 'ASC')
-            ->setFirstResult(max(0, $offset))->setMaxResults(51);
-        $failed = $this->findEntities($qb);
-        $errors = [];
-        foreach (array_slice($failed, 0, 50) as $transfer) {
-            $errors[] = ['documentId' => $transfer->getDocumentId(), 'code' => $transfer->getErrorCode(),
-                'attempts' => $transfer->getAttempts()];
-        }
-        return ['pending' => $count, 'errors' => $errors, 'moreErrors' => count($failed) > 50];
+        return (int)$qb->executeQuery()->fetchOne();
+    }
+
+    /** @return Transfer[] */
+    public function pendingPage(int $offset, int $limit): array {
+        $qb = $this->pending()->orderBy('id', 'ASC')
+            ->setFirstResult($offset)->setMaxResults($limit);
+        return $this->findEntities($qb);
     }
 
     /** Each cursor is durable only together with every job on its page. */

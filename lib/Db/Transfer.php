@@ -42,6 +42,8 @@ use OCP\AppFramework\Db\Entity;
  * @method void setSavedPath(?string $savedPath)
  */
 class Transfer extends Entity {
+    public const MANUAL_RETRY = 2147483647;
+
     protected string $instanceId = '';
     protected string $documentId = '';
     protected string $processId = '';
