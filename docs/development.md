@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- Node.js 20+, npm 10+
+- Node.js 24 with npm 11
 - PHP 8.3+, Composer (the released app still supports PHP 8.2; the development
   dependencies target the Nextcloud 35 API)
 - Docker + Docker Compose
@@ -167,9 +167,9 @@ npm run test:e2e:headed    # with browser window
 
 ## Releasing
 
-Releases are automated via GitHub Actions. Pushing a version tag triggers the workflow (`.github/workflows/release.yml`), which builds the frontend, creates a tarball, and publishes a GitHub Release.
+Releases are automated via GitHub Actions. Pushing a version tag triggers the workflow (`.github/workflows/release.yml`), which builds the frontend with Node.js 24 and creates a tarball. Before publishing the GitHub Release, the workflow verifies that the app's top-level `CHANGELOG.md` matches the file in the repository.
 
-1. Update the version in `appinfo/info.xml`
+1. Update the version in `appinfo/info.xml` and add the matching entry to `CHANGELOG.md`
 2. Commit and push to `main`
 3. Run the release script:
 

@@ -2,7 +2,7 @@
 
 Nextcloud app for integrating with [signd.it](https://signd.it) — digitally sign PDF documents directly from your Nextcloud.
 
-**Compatible with Nextcloud 33 and 34.**
+**Compatible with Nextcloud 33, 34 and 35.**
 
 ## Features
 
@@ -14,8 +14,8 @@ Nextcloud app for integrating with [signd.it](https://signd.it) — digitally si
 
 ## Requirements
 
-- Nextcloud 33 or 34
-- PHP 8.2+
+- Nextcloud 33, 34 or 35
+- PHP 8.2–8.5, subject to your Nextcloud version's requirements
 - A [signd.it](https://signd.it) account (API key)
 
 ## Installation

@@ -31,9 +31,9 @@ Starten Sie Signaturprozesse direkt aus Ihrem Dateibrowser, verfolgen Sie den Si
     <author mail="support@lambda9.de" homepage="https://lambda9.de">lambda9 GmbH</author>
     <namespace>IntegrationSignd</namespace>
     <category>integration</category>
+    <website>https://signd.it</website>
     <bugs>https://github.com/lambda9-gmbh/Nextcloud-Integration-signd.it/issues</bugs>
     <repository type="git">https://github.com/lambda9-gmbh/Nextcloud-Integration-signd.it</repository>
-    <website>https://signd.it</website>
     <screenshot>https://raw.githubusercontent.com/lambda9-gmbh/Nextcloud-Integration-signd.it/main/screenshots/process_overview.png</screenshot>
     <screenshot>https://raw.githubusercontent.com/lambda9-gmbh/Nextcloud-Integration-signd.it/main/screenshots/files-app-sidebar.png</screenshot>
     <screenshot>https://raw.githubusercontent.com/lambda9-gmbh/Nextcloud-Integration-signd.it/main/screenshots/admin_view.png</screenshot>
@@ -42,14 +42,6 @@ Starten Sie Signaturprozesse direkt aus Ihrem Dateibrowser, verfolgen Sie den Si
         <php min-version="8.2" max-version="8.5"/>
         <nextcloud min-version="33" max-version="35"/>
     </dependencies>
-
-    <navigations>
-        <navigation>
-            <name>signd.it</name>
-            <route>integration_signd.page.index</route>
-            <icon>app.svg</icon>
-        </navigation>
-    </navigations>
 
     <background-jobs>
         <job>OCA\IntegrationSignd\BackgroundJob\DownloadFinishedJob</job>
@@ -60,4 +52,12 @@ Starten Sie Signaturprozesse direkt aus Ihrem Dateibrowser, verfolgen Sie den Si
         <admin>OCA\IntegrationSignd\Settings\AdminSettings</admin>
         <admin-section>OCA\IntegrationSignd\Settings\AdminSection</admin-section>
     </settings>
+
+    <navigations>
+        <navigation>
+            <name>signd.it</name>
+            <route>integration_signd.page.index</route>
+            <icon>app.svg</icon>
+        </navigation>
+    </navigations>
 </info>
