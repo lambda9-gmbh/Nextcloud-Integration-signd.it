@@ -132,6 +132,25 @@ class SignApiService {
         return $response->getBody();
     }
 
+    public function finishedDocuments(string $instance, bool $includeRejected, string $mode, ?string $cursor): array {
+        $page = $this->get('/api/finished-documents', [
+            'metadataSearch' => json_encode([
+                'applicationName' => 'nextcloud-signd',
+                'applicationMetaData.ncInstanceId' => $instance,
+            ], JSON_THROW_ON_ERROR),
+            'includeRejected' => $includeRejected ? 'true' : 'false',
+            'multiProcessMode' => $mode,
+            'cursor' => $cursor,
+            'limit' => 100,
+        ]);
+        if (!is_array($page['documents'] ?? null) || !array_is_list($page['documents'])
+            || !is_bool($page['hasMore'] ?? null) || !is_string($page['nextCursor'] ?? null)
+            || $page['nextCursor'] === '' || ($page['hasMore'] && $cursor === $page['nextCursor'])) {
+            throw new \UnexpectedValueException('Invalid finished document page');
+        }
+        return $page;
+    }
+
     public function newFinished(string $gt): array {
         return $this->get('/api/new-finished', ['gt' => $gt]);
     }

@@ -8,7 +8,7 @@ import type { FoundProcess } from '@/services/api'
 
 function createProcess(overrides: Partial<FoundProcess> = {}): FoundProcess {
 	return {
-		processId: 'proc-1',
+		documentId: 'proc-1',
 		name: 'Test Process',
 		status: 'RUNNING',
 		created: '2025-01-15T10:00:00Z',

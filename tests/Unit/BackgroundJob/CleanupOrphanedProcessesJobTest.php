@@ -47,7 +47,17 @@ class CleanupOrphanedProcessesJobTest extends TestCase {
         $process->setProcessId($processId);
         $process->setFileId($fileId);
         $process->setUserId('admin');
+        $process->setFinishedPdfPath('/admin/files/done.pdf');
         return $process;
+    }
+
+    public function testPreservesPendingTransferWhenOriginalIsDeleted(): void {
+        $process = $this->createProcess('still-open', 42);
+        $process->setFinishedPdfPath(null);
+        $this->processMapper->method('findAll')->willReturn([$process]);
+        $this->rootFolder->method('getById')->willReturn([]);
+        $this->processMapper->expects(self::never())->method('delete');
+        $this->runJob();
     }
 
     public function testDeletesEntriesWhenFileNoLongerExists(): void {

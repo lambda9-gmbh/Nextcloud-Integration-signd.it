@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html),
 and the requirements of the [Nextcloud Appstore Metadata specification](https://nextcloudappstore.readthedocs.io/en/latest/developer.html#changelog).
 
+## 2.3.0
+
+### Added
+
+- Optional automatic PDF transfers via Nextcloud background jobs (#22777). Administrators can set the interval, fallback folder, rejection policy, group behavior and initial import.
+- Persistent transfer queue with per-document retries, last successful check and error details in the admin settings.
+- Saved locations and links for individual PDFs in the file sidebar and process overview.
+
+### Changed
+
+- Manual and automatic transfers use the initiator's current permissions and follow moved files by ID. They preserve existing files and distinguish rejected and grouped results.
+- The internal action for saving a PDF now uses POST. Only the initiator can request a save.
+- Cleanup preserves signing records when the source disappears before delivery.
+
 ## 2.2.0
 
 ### Added

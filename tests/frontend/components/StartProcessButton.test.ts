@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 lambda9 GmbH <support@lambda9.de>
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import StartProcessButton from '@/components/StartProcessButton.vue'
 
@@ -62,8 +62,11 @@ function mountButton(props: { fileId: number; fileName?: string } = { fileId: 42
 describe('StartProcessButton', () => {
 	beforeEach(() => {
 		vi.clearAllMocks()
+		vi.spyOn(window, 'open').mockImplementation(() => null)
 		mockedProcessApi.getCurrentUser.mockResolvedValue({ displayName: 'Admin', email: 'admin@example.com' })
 	})
+
+	afterEach(() => vi.restoreAllMocks())
 
 	it('opens dialog on button click and loads user', async () => {
 		const wrapper = mountButton()
@@ -136,7 +139,6 @@ describe('StartProcessButton', () => {
 
 	it('opens wizard URL in new tab after start', async () => {
 		mockedProcessApi.startWizard.mockResolvedValue({ wizardUrl: 'https://signd.it/wizard/abc', processId: 'p1' })
-		const windowOpenSpy = vi.spyOn(window, 'open').mockImplementation(() => null)
 
 		const wrapper = mountButton()
 		await wrapper.find('button').trigger('click')
@@ -146,8 +148,7 @@ describe('StartProcessButton', () => {
 		await buttons[buttons.length - 1].trigger('click')
 		await flushPromises()
 
-		expect(windowOpenSpy).toHaveBeenCalledWith('https://signd.it/wizard/abc', '_blank')
-		windowOpenSpy.mockRestore()
+		expect(window.open).toHaveBeenCalledWith('https://signd.it/wizard/abc', '_blank')
 	})
 
 	it('emits started event with result', async () => {

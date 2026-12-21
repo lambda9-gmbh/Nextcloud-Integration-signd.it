@@ -55,7 +55,7 @@
                         :processes="processes"
                         :sort-criteria="sortCriteria"
                         :sort-order="sortOrder"
-                        :selected-id="selectedProcess?.documentId ?? ''"
+                        :selected-id="selectedProcess?.documentId ?? selectedProcess?.multiProcessKey ?? ''"
                         @select="onSelectProcess"
                         @update:sort-criteria="onSortCriteriaChange"
                         @update:sort-order="onSortOrderChange" />
@@ -77,7 +77,9 @@
             :name="selectedProcess.name || t('integration_signd', 'Signing process')"
             @close="selectedProcess = null">
             <ProcessDetail
+                :key="selectedProcess.documentId || selectedProcess.multiProcessKey"
                 :process="selectedProcess"
+                @refresh="loadProcesses"
                 @cancelled="onDetailCancelled" />
         </NcAppSidebar>
     </NcContent>
@@ -185,7 +187,7 @@ export default defineComponent({
                 // Update selected process if it's still in the list
                 if (this.selectedProcess) {
                     const updated = this.processes.find(
-                        (p) => p.documentId === this.selectedProcess!.documentId,
+                        (p) => (p.documentId || p.multiProcessKey) === (this.selectedProcess!.documentId || this.selectedProcess!.multiProcessKey),
                     )
                     this.selectedProcess = updated || null
                 }

@@ -44,11 +44,16 @@ function getDirFromNcPath(ncFilePath?: string | null): string {
 // Error handling
 // ──────────────────────────────────────
 
-const errorCodeMessages: Record<string, () => string> = {
+export const errorCodeMessages: Record<string, () => string> = {
 	SIGND_UNREACHABLE: () => t('integration_signd', 'Cannot reach the signd.it server. Please try again later.'),
 	SIGND_UNAUTHORIZED: () => t('integration_signd', 'The signd.it API key is no longer valid. Please contact your administrator.'),
 	STORAGE_ERROR: () => t('integration_signd', 'Not enough storage space or insufficient permissions. Please free up space and try again.'),
 	FILE_NOT_FOUND: () => t('integration_signd', 'The original file no longer exists in Nextcloud.'),
+	TRANSFER_OWNER: () => t('integration_signd', 'No matching process for this user.'),
+	TRANSFER_GONE: () => t('integration_signd', 'The document is no longer available on signd.it.'),
+	TRANSFER_FAILED: () => t('integration_signd', 'Transfer failed. Check the connection and the signd.it API version.'),
+	TRANSFER_SETTINGS: () => t('integration_signd', 'Check the interval and enter a relative folder path.'),
+	TRANSFER_SOURCE: () => t('integration_signd', 'The API connection changed. Save the settings to resume transfers.'),
 	PDF_NOT_READY: () => t('integration_signd', 'The finished PDF is not ready yet. Please try again in a moment.'),
 }
 
@@ -110,6 +115,34 @@ export interface RegisterData {
     couponCode?: string
 }
 
+export interface TransferOptions {
+    enabled: boolean
+    interval: number
+    folder: string
+    includeRejected: boolean
+    mode: 'INDIVIDUAL' | 'COMPLETE'
+}
+
+export interface TransferStatus extends TransferOptions {
+    pending: number
+    moreErrors?: boolean
+    lastSuccess: number | null
+    syncError: string | null
+    errors: { documentId: string; code: string; attempts: number }[]
+}
+
+export const transferApi = {
+    async status(offset = 0): Promise<TransferStatus> {
+        return (await axios.get(`${baseUrl}/settings/transfers`, { params: { offset } })).data
+    },
+    async save(options: TransferOptions, backfill: boolean): Promise<TransferStatus> {
+        return (await axios.post(`${baseUrl}/settings/transfers`, { ...options, backfill })).data
+    },
+    async retry(documentId = ''): Promise<TransferStatus> {
+        return (await axios.post(`${baseUrl}/settings/transfers/retry`, { documentId })).data
+    },
+}
+
 export const settingsApi = {
     async getConfig(): Promise<ConfigResponse> {
         const { data } = await axios.get(`${baseUrl}/settings/config`)
@@ -160,6 +193,7 @@ export interface SigndProcess {
     finishedPdfPath: string | null
     finishedPdfFileId?: number
     finishedPdfDeleted?: boolean
+    canSave?: boolean
     isDraft?: boolean
     meta?: ProcessMeta
 }
@@ -218,7 +252,7 @@ export interface FoundProcessMetaData {
 }
 
 export interface FoundProcess {
-    documentId: string
+    documentId?: string | null
     name?: string
     filename?: string
     created?: string
@@ -233,6 +267,11 @@ export interface FoundProcess {
     _finishedPdfPath?: string | null
     _finishedPdfFileId?: number
     _finishedPdfDeleted?: boolean
+    _canSave?: boolean
+    _documents?: { documentId: string; finishedPdfPath: string | null; finishedPdfFileId?: number; finishedPdfDeleted?: boolean }[]
+    multiProcessKey?: string
+    multiFinished?: number
+    multiTotal?: number
 }
 
 export interface FoundProcessesResponse {
@@ -309,9 +348,8 @@ export const processApi = {
         return data
     },
 
-    async download(processId: string, filename?: string): Promise<{ path: string; name?: string; targetDirMissing?: boolean; fileId?: number; size?: number; mtime?: number; owner?: string }> {
-        const params = filename ? `?filename=${encodeURIComponent(filename)}` : ''
-        const { data } = await axios.get(`${baseUrl}/api/processes/${processId}/download${params}`)
+    async download(processId: string): Promise<{ path: string; name?: string; fileId?: number; size?: number; mtime?: number; owner?: string }> {
+        const { data } = await axios.post(`${baseUrl}/api/processes/${processId}/download`)
         return data
     },
 

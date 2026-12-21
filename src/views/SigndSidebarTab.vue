@@ -23,8 +23,8 @@
                 </NcNoteCard>
 
                 <!-- Warning -->
-                <NcNoteCard v-if="warning" type="warning">
-                    {{ warning }}
+                <NcNoteCard v-if="success" type="success">
+                    {{ success }}
                 </NcNoteCard>
 
                 <!-- Start new process button -->
@@ -141,7 +141,7 @@ export default defineComponent({
             isLoading: false,
             isRefreshing: false,
             error: '',
-            warning: '',
+            success: '',
             onlyMine: false,
             currentUserId: getCurrentUser()?.uid ?? '',
             mdiRefresh: 'M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z',
@@ -175,6 +175,7 @@ export default defineComponent({
         fileId: {
             immediate: true,
             handler() {
+                this.success = ''
                 if (this.fileId && this.apiKeySet) {
                     this.loadProcesses()
                 }
@@ -203,15 +204,11 @@ export default defineComponent({
         },
 
         async downloadPdf(processId: string) {
-            this.warning = ''
+            this.success = ''
             try {
-                const process = this.processes.find(p => p.processId === processId)
-                const filename = process?.meta?.filename
-                const result = await processApi.download(processId, filename)
+                const result = await processApi.download(processId)
                 notifyFileCreated(result)
-                if (result.targetDirMissing) {
-                    this.warning = t('integration_signd', 'Original folder no longer exists. Finished PDF was saved to your home folder.')
-                }
+                this.success = t('integration_signd', 'Saved to {path}', { path: result.path.replace(/^\/[^/]+\/files\//, '/') })
                 await this.loadProcesses()
             } catch (e) {
                 this.error = extractErrorMessage(e, t('integration_signd', 'Failed to save finished PDF.'))

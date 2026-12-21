@@ -59,6 +59,23 @@
                 variant="pending" />
         </div>
 
+        <p v-if="process._finishedPdfPath" class="saved-path">
+            {{ process._finishedPdfPath.replace(/^\/[^/]+\/files\//, '/') }}
+        </p>
+        <ul v-if="process._documents?.length">
+            <li v-for="doc in process._documents" :key="doc.documentId" class="saved-path">
+                <a v-if="doc.finishedPdfFileId && doc.finishedPdfPath"
+                    :href="generateFileLink(doc.finishedPdfFileId, doc.finishedPdfPath, 'openfile=true')">
+                    {{ doc.finishedPdfPath.replace(/^\/[^/]+\/files\//, '/') }}
+                </a>
+                <template v-else-if="doc.finishedPdfDeleted">
+                    {{ doc.documentId }} · {{ t('integration_signd', 'Previously saved PDF was deleted.') }}
+                    <NcButton v-if="process._canSave" :disabled="saving" @click="onDownload(doc.documentId)">
+                        {{ t('integration_signd', 'Save finished PDF') }}
+                    </NcButton>
+                </template>
+            </li>
+        </ul>
         <!-- Actions -->
         <NcNoteCard v-if="process._finishedPdfDeleted" type="warning">
             {{ t('integration_signd', 'Previously saved PDF was deleted.') }}
@@ -68,7 +85,8 @@
             <NcButton
                 v-if="canDownload"
                 variant="primary"
-                @click="onDownload">
+                :disabled="saving"
+                @click="onDownload(process.documentId)">
                 {{ t('integration_signd', 'Save finished PDF') }}
             </NcButton>
 
@@ -129,11 +147,12 @@ export default defineComponent({
         },
     },
 
-    emits: ['cancelled'],
+    emits: ['cancelled', 'refresh'],
 
     data() {
         return {
             isCancelling: false,
+            saving: false,
             error: '',
             successMessage: '',
         }
@@ -142,6 +161,7 @@ export default defineComponent({
     computed: {
         statusClass(): string {
             if (this.process.cancelled) return 'error'
+            if (this.process.multiTotal) return this.process.multiFinished === this.process.multiTotal ? 'success' : 'pending'
             const pending = this.process.signersPending || []
             const completed = this.process.signersCompleted || []
             const rejected = this.process.signersRejected || []
@@ -151,6 +171,7 @@ export default defineComponent({
 
         statusLabel(): string {
             if (this.process.cancelled) return t('integration_signd', 'Cancelled')
+            if (this.process.multiTotal) return this.statusClass === 'success' ? t('integration_signd', 'Completed') : t('integration_signd', 'Pending')
             const pending = this.process.signersPending || []
             const completed = this.process.signersCompleted || []
             const rejected = this.process.signersRejected || []
@@ -185,6 +206,7 @@ export default defineComponent({
         },
 
         progress(): string {
+            if (this.process.multiTotal) return [this.process.multiFinished || 0, this.process.multiTotal].join(' / ')
             const completed = this.process.signersCompleted?.length || 0
             const rejected = this.process.signersRejected?.length || 0
             const pending = this.process.signersPending?.length || 0
@@ -198,6 +220,7 @@ export default defineComponent({
         },
 
         canDownload(): boolean {
+            if (!this.process.documentId || this.process._canSave === false) return false
             if (this.process.cancelled) return false
             if (this.process._finishedPdfPath) return false
             const pending = this.process.signersPending || []
@@ -207,7 +230,7 @@ export default defineComponent({
         },
 
         canCancel(): boolean {
-            // Can cancel if not already cancelled/finished
+            if (!this.process.documentId) return false
             if (this.process.cancelled) return false
             const pending = this.process.signersPending || []
             return pending.length > 0
@@ -216,6 +239,7 @@ export default defineComponent({
 
     methods: {
         t,
+        generateFileLink,
 
         formatDate(dateStr?: string): string {
             if (!dateStr) return '—'
@@ -226,26 +250,26 @@ export default defineComponent({
             }
         },
 
-        async onDownload() {
+        async onDownload(documentId?: string | null) {
+            if (!documentId || this.saving) return
+            this.saving = true
             this.error = ''
             this.successMessage = ''
 
             try {
-                const result = await processApi.download(this.process.documentId, this.process.filename)
+                const result = await processApi.download(documentId)
                 notifyFileCreated(result)
-                this.process._finishedPdfPath = result.path
-                if (result.targetDirMissing) {
-                    this.successMessage = t('integration_signd', 'Original folder no longer exists. Finished PDF was saved to your home folder.')
-                } else {
-                    this.successMessage = t('integration_signd', 'Finished PDF saved.')
-                }
+                this.successMessage = t('integration_signd', 'Saved to {path}', { path: result.path.replace(/^\/[^/]+\/files\//, '/') })
                 this.$emit('refresh')
             } catch (e) {
                 this.error = extractErrorMessage(e, t('integration_signd', 'Failed to save finished PDF.'))
+            } finally {
+                this.saving = false
             }
         },
 
         async onCancel() {
+            if (!this.process.documentId) return
             this.isCancelling = true
             this.error = ''
             this.successMessage = ''
@@ -265,6 +289,7 @@ export default defineComponent({
 </script>
 
 <style lang="scss" scoped>
+.saved-path { overflow-wrap: anywhere; margin-bottom: 8px; }
 .signd-process-detail {
     padding: 12px;
 

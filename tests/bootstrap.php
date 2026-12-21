@@ -13,6 +13,18 @@ if (!class_exists('OC\User\NoUserException', false)) {
     eval('namespace OC\User; class NoUserException extends \Exception {}');
 }
 
+if (!interface_exists('OC\Hooks\Emitter')) {
+    eval('namespace OC\Hooks; interface Emitter {}');
+}
+
+// IDBConnection::quote() references this default via IQueryBuilder::PARAM_STR.
+if (!class_exists(\Doctrine\DBAL\ParameterType::class)) {
+    enum TestParameterType {
+        case STRING;
+    }
+    class_alias(TestParameterType::class, \Doctrine\DBAL\ParameterType::class);
+}
+
 // Stub for OC class — needed by OCP\Util::addInitScript() which calls OC::$server
 if (!class_exists('OC', false)) {
     eval('

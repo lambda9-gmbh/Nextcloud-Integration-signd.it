@@ -6,7 +6,11 @@ import axios from '@nextcloud/axios'
 import { extractErrorMessage, settingsApi, overviewApi, processApi } from '@/services/api'
 
 // Type the mocked axios
-const mockedAxios = vi.mocked(axios)
+const mockedAxios = {
+	get: vi.mocked(axios.get),
+	post: vi.mocked(axios.post),
+	delete: vi.mocked(axios.delete),
+}
 
 describe('extractErrorMessage', () => {
 	it('returns translated message for known errorCode', () => {
@@ -248,23 +252,10 @@ describe('processApi', () => {
 		expect(mockedAxios.post).toHaveBeenCalledWith('/apps/integration_signd/api/processes/proc-1/refresh')
 	})
 
-	it('download builds URL with filename param', async () => {
-		mockedAxios.get.mockResolvedValueOnce({ data: { path: '/signed.pdf' } })
-
-		await processApi.download('proc-1', 'contract.pdf')
-
-		const calledUrl = mockedAxios.get.mock.calls[0][0] as string
-		expect(calledUrl).toContain('/api/processes/proc-1/download')
-		expect(calledUrl).toContain('filename=contract.pdf')
-	})
-
-	it('download builds URL without filename when undefined', async () => {
-		mockedAxios.get.mockResolvedValueOnce({ data: { path: '/signed.pdf' } })
-
+	it('requests a server-named PDF with an explicit POST', async () => {
+		mockedAxios.post.mockResolvedValueOnce({ data: { path: '/signed.pdf' } })
 		await processApi.download('proc-1')
-
-		const calledUrl = mockedAxios.get.mock.calls[0][0] as string
-		expect(calledUrl).toBe('/apps/integration_signd/api/processes/proc-1/download')
+		expect(mockedAxios.post).toHaveBeenCalledWith('/apps/integration_signd/api/processes/proc-1/download')
 	})
 
 	it('resumeWizard calls correct endpoint', async () => {

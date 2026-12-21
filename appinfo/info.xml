@@ -13,7 +13,7 @@ Start signature processes directly from your file browser, track signing status,
 **Features:**
 - Start signing processes for PDF documents
 - Track signature status in the file sidebar
-- Download signed documents directly to your cloud
+- Save finished PDFs manually or automatically, including group results
 - Admin settings for API key management
 ]]></description>
     <description lang="de"><![CDATA[Integrieren Sie digitales Unterzeichnen mit signd.it in Ihre Nextcloud.
@@ -23,10 +23,10 @@ Starten Sie Signaturprozesse direkt aus Ihrem Dateibrowser, verfolgen Sie den Si
 **Funktionen:**
 - Signaturprozesse für PDF-Dokumente starten
 - Signaturstatus in der Datei-Seitenleiste verfolgen
-- Unterzeichnete Dokumente direkt in Ihre Cloud herunterladen
+- Fertige PDFs aus Einzel- und Sammelvorgängen manuell oder automatisch speichern
 - Admin-Einstellungen für API-Key-Verwaltung
 ]]></description>
-    <version>2.2.0</version>
+    <version>2.3.0</version>
     <licence>AGPL-3.0-or-later</licence>
     <author mail="support@lambda9.de" homepage="https://lambda9.de">lambda9 GmbH</author>
     <namespace>IntegrationSignd</namespace>
@@ -52,6 +52,7 @@ Starten Sie Signaturprozesse direkt aus Ihrem Dateibrowser, verfolgen Sie den Si
     </navigations>
 
     <background-jobs>
+        <job>OCA\IntegrationSignd\BackgroundJob\DownloadFinishedJob</job>
         <job>OCA\IntegrationSignd\BackgroundJob\CleanupOrphanedProcessesJob</job>
     </background-jobs>
 

@@ -4,8 +4,10 @@ test.describe('Overview Page', () => {
 	test('overview navigation is visible', async ({ adminPage }) => {
 		await adminPage.goto('/')
 
-		// The signd.it entry should appear in the app navigation
-		const navItem = adminPage.locator('text=signd.it')
+		// Nextcloud 34 places the app links inside a collapsible menu.
+		const menu = adminPage.getByRole('button', { name: 'Open apps menu', exact: true })
+		if (await menu.isVisible()) await menu.click()
+		const navItem = adminPage.getByText('signd.it', { exact: true })
 		await expect(navItem.first()).toBeVisible({ timeout: 15_000 })
 	})
 

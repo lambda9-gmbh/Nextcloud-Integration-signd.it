@@ -51,9 +51,12 @@
             <NcNoteCard v-if="process.finishedPdfDeleted" type="warning">
                 {{ t('integration_signd', 'Previously saved PDF was deleted.') }}
             </NcNoteCard>
+            <p v-if="process.finishedPdfPath" style="overflow-wrap: anywhere">
+                {{ process.finishedPdfPath.replace(/^\/[^/]+\/files\//, '/') }}
+            </p>
             <div class="signd-process-actions">
                 <NcButton
-                    v-if="derivedStatus === 'FINISHED' && !process.finishedPdfPath"
+                    v-if="derivedStatus === 'FINISHED' && !process.finishedPdfPath && process.canSave !== false"
                     variant="primary"
                     @click="$emit('download')">
                     {{ t('integration_signd', 'Save finished PDF') }}

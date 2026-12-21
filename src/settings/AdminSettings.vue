@@ -97,6 +97,7 @@
                 </template>
             </template>
         </NcSettingsSection>
+        <TransferSettings v-if="apiKeySet" />
     </div>
 </template>
 
@@ -110,6 +111,7 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 
+import TransferSettings from './TransferSettings.vue'
 import ApiKeyForm from './ApiKeyForm.vue'
 import LoginForm from './LoginForm.vue'
 import RegisterForm from './RegisterForm.vue'
@@ -126,6 +128,7 @@ export default defineComponent({
         NcNoteCard,
         NcLoadingIcon,
         ApiKeyForm,
+        TransferSettings,
         LoginForm,
         RegisterForm,
     },

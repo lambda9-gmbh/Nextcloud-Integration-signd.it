@@ -10,6 +10,7 @@ namespace OCA\IntegrationSignd\Tests\Unit\Controller;
 use OCA\IntegrationSignd\Controller\OverviewController;
 use OCA\IntegrationSignd\Db\ProcessMapper;
 use OCA\IntegrationSignd\Service\SignApiService;
+use OCA\IntegrationSignd\Service\TransferService;
 use OCP\AppFramework\Http;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
@@ -22,6 +23,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
 class OverviewControllerTest extends TestCase {
+    private TransferService&MockObject $transfers;
     private SignApiService&MockObject $signApiService;
     private ProcessMapper&MockObject $processMapper;
     private IRootFolder&MockObject $rootFolder;
@@ -51,6 +53,7 @@ class OverviewControllerTest extends TestCase {
             $this->userSession,
             $this->config,
             $this->logger,
+            $this->transfers = $this->createMock(TransferService::class),
         );
     }
 
@@ -266,11 +269,9 @@ class OverviewControllerTest extends TestCase {
             ->method('findAll')
             ->willReturn([$localProcess]);
 
-        $mockFile = $this->createMock(\OCP\Files\File::class);
-        $mockFile->method('getId')->willReturn(100);
-        $this->rootFolder->method('get')
-            ->with('/user/files/contract_signed.pdf')
-            ->willReturn($mockFile);
+        $this->transfers->method('locations')->willReturn(['doc-1' => [
+            'finishedPdfPath' => $localProcess->getFinishedPdfPath(), 'finishedPdfFileId' => 100,
+        ]]);
 
         $this->signApiService->method('listProcesses')->willReturn([
             'numHits' => 2,
@@ -297,9 +298,9 @@ class OverviewControllerTest extends TestCase {
 
         $this->processMapper->method('findAll')->willReturn([$localProcess]);
 
-        $this->rootFolder->method('get')
-            ->with('/user/files/deleted.pdf')
-            ->willThrowException(new \OCP\Files\NotFoundException());
+        $this->transfers->method('locations')->willReturn(['doc-1' => [
+            'finishedPdfDeleted' => true,
+        ]]);
 
         $this->signApiService->method('listProcesses')->willReturn([
             'numHits' => 1,

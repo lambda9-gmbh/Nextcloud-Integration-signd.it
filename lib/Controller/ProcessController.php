@@ -7,19 +7,17 @@ declare(strict_types=1);
 
 namespace OCA\IntegrationSignd\Controller;
 
-use GuzzleHttp\Exception\ClientException;
 use OCA\IntegrationSignd\AppInfo\Application;
 use OCA\IntegrationSignd\Db\Process;
 use OCA\IntegrationSignd\Db\ProcessMapper;
 use OCA\IntegrationSignd\Service\SignApiService;
+use OCA\IntegrationSignd\Service\TransferService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\DataDownloadResponse;
 use OCP\AppFramework\Http\JSONResponse;
 use OCP\Files\IRootFolder;
-use OCP\Files\NotFoundException;
-use OCP\Files\NotPermittedException;
 use OCP\IRequest;
 use OCP\IConfig;
 use OCP\IUserSession;
@@ -34,6 +32,7 @@ class ProcessController extends Controller {
         private IUserSession $userSession,
         private IConfig $config,
         private LoggerInterface $logger,
+        private TransferService $transfers,
     ) {
         parent::__construct(Application::APP_ID, $request);
     }
@@ -68,17 +67,10 @@ class ProcessController extends Controller {
             foreach ($processes as $process) {
                 $baseData = $this->processToArray($process);
 
-                // Check if finished PDF still exists in NC storage
-                if ($process->getFinishedPdfPath()) {
-                    try {
-                        $file = $this->rootFolder->get($process->getFinishedPdfPath());
-                        $baseData['finishedPdfFileId'] = $file->getId();
-                    } catch (NotFoundException) {
-                        // Don't clear DB — keep path so we detect deletion on every load
-                        $baseData['finishedPdfPath'] = null;
-                        $baseData['finishedPdfDeleted'] = true;
-                    }
-                }
+                $viewer = $this->userSession->getUser()?->getUID();
+                $locations = $viewer ? $this->transfers->locations($process, $viewer) : [];
+                $baseData = ($locations[$process->getProcessId()] ?? []) + $baseData;
+                $baseData['canSave'] = $viewer === $process->getUserId();
 
                 // Try to fetch meta from sign API
                 try {
@@ -105,7 +97,9 @@ class ProcessController extends Controller {
                             if (isset($processMeta['apiClientMetaData']) && is_string($processMeta['apiClientMetaData'])) {
                                 $processMeta['apiClientMetaData'] = json_decode($processMeta['apiClientMetaData'], true) ?? [];
                             }
-                            $data = $baseData;
+                            $docId = $processMeta['documentId'] ?? $process->getProcessId();
+                            $data = ($locations[$docId] ?? []) + $baseData;
+                            $data['processId'] = $docId;
                             $data['meta'] = $processMeta;
                             $result[] = $data;
                         }
@@ -212,7 +206,10 @@ class ProcessController extends Controller {
             $process->setFileId($fileId);
             $process->setProcessId($result['processId']);
             $process->setUserId($userId);
-            $process->setTargetDir($file->getParent()->getPath());
+            $parent = $file->getParent();
+            $process->setTargetDir($parent->getPath());
+            $process->setFolderId($parent->getId());
+            $process->setOriginalName($file->getName());
             $this->processMapper->insert($process);
 
             return new JSONResponse([
@@ -243,7 +240,10 @@ class ProcessController extends Controller {
         try {
             $meta = $this->signApiService->getMeta($processId);
 
-            $data = $this->processToArray($process);
+            $viewer = $this->userSession->getUser()?->getUID();
+            $locations = $viewer ? $this->transfers->locations($process, $viewer) : [];
+            $data = ($locations[$processId] ?? []) + $this->processToArray($process);
+            $data['canSave'] = $viewer === $process->getUserId();
             if (isset($meta['processes'][0])) {
                 $data['meta'] = $meta['processes'][0];
             }
@@ -263,118 +263,26 @@ class ProcessController extends Controller {
      *
      * @NoAdminRequired
      */
-    public function download(string $processId, string $filename = ''): JSONResponse {
+    public function download(string $processId): JSONResponse {
         $user = $this->userSession->getUser();
         if ($user === null) {
             return new JSONResponse(['error' => 'Not authenticated'], Http::STATUS_UNAUTHORIZED);
         }
 
         try {
-            $process = $this->processMapper->findByProcessId($processId);
+            return new JSONResponse($this->transfers->manual($processId, $user->getUID()));
         } catch (DoesNotExistException) {
-            return new JSONResponse(['error' => 'Process not found'], Http::STATUS_NOT_FOUND);
-        }
-
-        if ($process->getFinishedPdfPath()) {
-            // Check if the previously downloaded file still exists
-            try {
-                $this->rootFolder->get($process->getFinishedPdfPath());
-                return new JSONResponse([
-                    'path' => $process->getFinishedPdfPath(),
-                    'message' => 'Already downloaded',
-                ]);
-            } catch (NotFoundException) {
-                // File was deleted, allow re-download
-            }
-        }
-
-        try {
-            // Download from sign API
-            $pdfData = $this->signApiService->getFinishedPdf($processId);
-
-            $userId = $user->getUID();
-            $targetDirMissing = false;
-
-            // Determine target folder from stored target_dir
-            try {
-                $targetDir = $process->getTargetDir();
-                if ($targetDir) {
-                    $parent = $this->rootFolder->get($targetDir);
-                } else {
-                    $parent = $this->rootFolder->getUserFolder($userId);
-                    $targetDirMissing = true;
-                }
-            } catch (NotFoundException) {
-                $parent = $this->rootFolder->getUserFolder($userId);
-                $targetDirMissing = true;
-                $this->logger->warning('Target directory no longer exists, falling back to user root', [
-                    'processId' => $processId,
-                    'targetDir' => $process->getTargetDir(),
-                ]);
-            }
-
-            // Determine filename
-            if ($filename !== '') {
-                $baseName = pathinfo($filename, PATHINFO_FILENAME);
-                $extension = pathinfo($filename, PATHINFO_EXTENSION) ?: 'pdf';
-            } else {
-                $baseName = 'signed_' . substr($processId, 0, 8);
-                $extension = 'pdf';
-            }
-            $signedName = $baseName . '_signed.' . $extension;
-
-            // Handle duplicates
-            $counter = 1;
-            while ($parent->nodeExists($signedName)) {
-                $signedName = $baseName . '_signed_' . $counter . '.' . $extension;
-                $counter++;
-            }
-
-            // Save file
-            try {
-                $newFile = $parent->newFile($signedName, $pdfData);
-            } catch (NotPermittedException $e) {
-                return new JSONResponse(
-                    ['error' => 'Insufficient permissions or storage full', 'errorCode' => 'STORAGE_ERROR'],
-                    Http::STATUS_INSUFFICIENT_STORAGE
-                );
-            }
-
-            // Update process record
-            $process->setFinishedPdfPath($newFile->getPath());
-            $this->processMapper->update($process);
-
-            $response = [
-                'path' => $newFile->getPath(),
-                'name' => $signedName,
-                'fileId' => $newFile->getId(),
-                'size' => $newFile->getSize(),
-                'mtime' => $newFile->getMTime(),
-                'owner' => $userId,
-            ];
-            if ($targetDirMissing) {
-                $response['targetDirMissing'] = true;
-            }
-
-            return new JSONResponse($response);
-        } catch (ClientException $e) {
-            if ($e->hasResponse() && $e->getResponse()->getStatusCode() === 423) {
-                return new JSONResponse(
-                    ['error' => 'The finished PDF is not ready yet. Please try again in a moment.', 'errorCode' => 'PDF_NOT_READY'],
-                    Http::STATUS_LOCKED
-                );
-            }
-            $this->logger->error('Failed to download finished PDF', [
-                'processId' => $processId,
-                'exception' => $e,
-            ]);
-            return SignApiService::apiErrorResponse($e, 'Failed to download finished PDF');
+            return new JSONResponse(['errorCode' => 'TRANSFER_GONE'], Http::STATUS_NOT_FOUND);
         } catch (\Exception $e) {
-            $this->logger->error('Failed to download finished PDF', [
-                'processId' => $processId,
-                'exception' => $e,
-            ]);
-            return SignApiService::apiErrorResponse($e, 'Failed to download finished PDF');
+            $code = TransferService::errorCode($e);
+            $status = match ($code) {
+                'TRANSFER_OWNER' => Http::STATUS_FORBIDDEN,
+                'STORAGE_ERROR' => Http::STATUS_INSUFFICIENT_STORAGE,
+                'PDF_NOT_READY' => Http::STATUS_LOCKED,
+                'TRANSFER_GONE' => Http::STATUS_NOT_FOUND,
+                default => Http::STATUS_BAD_GATEWAY,
+            };
+            return new JSONResponse(['errorCode' => $code], $status);
         }
     }
 
@@ -455,7 +363,7 @@ class ProcessController extends Controller {
             'processId' => $process->getProcessId(),
             'userId' => $process->getUserId(),
             'targetDir' => $process->getTargetDir(),
-            'finishedPdfPath' => $process->getFinishedPdfPath(),
+            'finishedPdfPath' => null,
         ];
     }
 }

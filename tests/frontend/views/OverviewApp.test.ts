@@ -9,6 +9,7 @@ import type { FoundProcess, FoundProcessesResponse } from '@/services/api'
 
 // Mock the API module
 vi.mock('@/services/api', () => ({
+	generateFileLink: vi.fn(),
 	overviewApi: {
 		list: vi.fn(),
 		cancel: vi.fn(),
@@ -92,7 +93,7 @@ const stubs = {
 
 function createFoundProcess(overrides: Partial<FoundProcess> = {}): FoundProcess {
 	return {
-		processId: 'proc-1',
+		documentId: 'proc-1',
 		name: 'Test Process',
 		status: 'RUNNING',
 		created: '2025-01-01T12:00:00Z',
@@ -238,11 +239,11 @@ describe('OverviewApp', () => {
 	})
 
 	it('updates selected process after refresh if still in list', async () => {
-		const process = createFoundProcess({ processId: 'proc-1', name: 'Original' })
-		const updated = createFoundProcess({ processId: 'proc-1', name: 'Updated' })
+		const process = createFoundProcess({ documentId: null, multiProcessKey: 'group', name: 'Original' })
+		const updated = createFoundProcess({ documentId: null, multiProcessKey: 'group', name: 'Updated' })
 		mockedOverviewApi.list
 			.mockResolvedValueOnce(createListResponse([process]))
-			.mockResolvedValueOnce(createListResponse([updated]))
+			.mockResolvedValueOnce(createListResponse([createFoundProcess({ documentId: null, multiProcessKey: 'other' }), updated]))
 
 		const wrapper = mountOverview()
 		await flushPromises()
@@ -258,7 +259,7 @@ describe('OverviewApp', () => {
 	})
 
 	it('clears selected process when it disappears from results', async () => {
-		const process = createFoundProcess({ processId: 'proc-1' })
+		const process = createFoundProcess({ documentId: 'proc-1' })
 		mockedOverviewApi.list
 			.mockResolvedValueOnce(createListResponse([process]))
 			.mockResolvedValueOnce(createListResponse([])) // process gone

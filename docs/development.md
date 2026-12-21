@@ -49,6 +49,27 @@ Nextcloud: **http://localhost:8080** — login `admin` / `admin`
 
 Each NC version gets its own Docker volumes — no conflicts when switching.
 
+## Checking automatic transfers
+
+Use a signd.it build that provides GET /api/finished-documents (digisign #22777).
+Deploy the API before enabling the feature. An activation request checks the API
+and obtains the LATEST cursor immediately. Backfill starts without a cursor.
+An API URL or key change pauses polling until an administrator saves the settings
+again. Disabling transfers pauses queued work.
+
+Nextcloud cron determines the minimum effective interval. Each run reads up to
+five pages of 100 results and processes up to 25 due PDFs. Each page and its
+cursor commit together. Transient errors initially retry after five minutes,
+doubling up to one day. Missing ownership, expired documents and authorization
+errors require an explicit retry. The admin view lists errors in pages of 50.
+
+For a smoke test, start a PDF from Files, move it and finish signing. Use
+"Check now" or run the registered DownloadFinishedJob via occ.
+Check the returned file ID in the overview, then repeat the poll and manual save.
+There should be only one result. Repeat with the original file deleted, then
+with the original folder deleted. For groups, verify that each child receives
+its own filename and that a rejected child follows the selected filter.
+
 ## Versioning
 
 The app version follows [Nextcloud's release process](https://docs.nextcloud.com/server/latest/developer_manual/app_publishing_maintenance/release_process.html). Changes must be documented in `CHANGELOG.md` before releasing.

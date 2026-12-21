@@ -543,4 +543,29 @@ class SignApiServiceTest extends TestCase {
         $this->service->cancelWizard('proc-123');
         $this->assertTrue(true); // Assertion to prove no exception
     }
+
+    public function testFinishedDocumentsScopesFeedAndOmitsNullCursorForBackfill(): void {
+        $this->mockConfigForHttpCalls();
+        $client = $this->mockClientGet('{"documents":[],"nextCursor":"abc","hasMore":false}');
+        $client->expects(self::once())->method('get')->with(self::callback(function ($url) {
+            self::assertStringContainsString('/api/finished-documents?', $url);
+            parse_str(parse_url($url, PHP_URL_QUERY), $params);
+            self::assertSame([
+                'applicationName' => 'nextcloud-signd',
+                'applicationMetaData.ncInstanceId' => 'cloud',
+            ], json_decode($params['metadataSearch'], true));
+            self::assertSame('true', $params['includeRejected']);
+            self::assertSame('COMPLETE', $params['multiProcessMode']);
+            self::assertArrayNotHasKey('cursor', $params);
+            return true;
+        }), self::anything());
+        self::assertSame('abc', $this->service->finishedDocuments('cloud', true, 'COMPLETE', null)['nextCursor']);
+    }
+
+    public function testFinishedDocumentsRejectsStationaryPagination(): void {
+        $this->mockConfigForHttpCalls();
+        $this->mockClientGet('{"documents":[],"nextCursor":"abc","hasMore":true}');
+        $this->expectException(\UnexpectedValueException::class);
+        $this->service->finishedDocuments('cloud', false, 'INDIVIDUAL', 'abc');
+    }
 }

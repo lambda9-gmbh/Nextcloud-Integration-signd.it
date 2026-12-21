@@ -10,6 +10,10 @@ namespace OCA\IntegrationSignd\Db;
 use OCP\AppFramework\Db\Entity;
 
 /**
+ * @method int|null getFolderId()
+ * @method void setFolderId(?int $folderId)
+ * @method string|null getOriginalName()
+ * @method void setOriginalName(?string $originalName)
  * @method int getFileId()
  * @method void setFileId(int $fileId)
  * @method string getProcessId()
@@ -22,6 +26,8 @@ use OCP\AppFramework\Db\Entity;
  * @method void setFinishedPdfPath(?string $finishedPdfPath)
  */
 class Process extends Entity {
+    protected ?int $folderId = null;
+    protected ?string $originalName = null;
     protected int $fileId = 0;
     protected string $processId = '';
     protected string $userId = '';
@@ -29,6 +35,7 @@ class Process extends Entity {
     protected ?string $finishedPdfPath = null;
 
     public function __construct() {
+        $this->addType('folderId', 'integer');
         $this->addType('fileId', 'integer');
     }
 }

@@ -10,6 +10,7 @@ namespace OCA\IntegrationSignd\Controller;
 use OCA\IntegrationSignd\AppInfo\Application;
 use OCA\IntegrationSignd\Db\ProcessMapper;
 use OCA\IntegrationSignd\Service\SignApiService;
+use OCA\IntegrationSignd\Service\TransferService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\JSONResponse;
@@ -28,6 +29,7 @@ class OverviewController extends Controller {
         private IUserSession $userSession,
         private IConfig $config,
         private LoggerInterface $logger,
+        private TransferService $transfers,
     ) {
         parent::__construct(Application::APP_ID, $request);
     }
@@ -133,20 +135,23 @@ class OverviewController extends Controller {
                 }
 
                 foreach ($result['processes'] as $i => $proc) {
-                    $docId = $proc['documentId'] ?? null;
+                    $docId = $proc['documentId'] ?? $proc['multiProcessKey'] ?? null;
+                    $result['processes'][$i]['_canSave'] = false;
                     if ($docId === null || !isset($localByProcessId[$docId])) {
                         continue;
                     }
                     $localProc = $localByProcessId[$docId];
-                    $pdfPath = $localProc->getFinishedPdfPath();
-                    if ($pdfPath) {
-                        try {
-                            $file = $this->rootFolder->get($pdfPath);
-                            $result['processes'][$i]['_finishedPdfPath'] = $pdfPath;
-                            $result['processes'][$i]['_finishedPdfFileId'] = $file->getId();
-                        } catch (\OCP\Files\NotFoundException) {
-                            $result['processes'][$i]['_finishedPdfDeleted'] = true;
+                    $locations = $user ? $this->transfers->locations($localProc, $user->getUID()) : [];
+                    $result['processes'][$i]['_canSave'] = $user?->getUID() === $localProc->getUserId();
+                    if (!empty($proc['multiProcessKey'])) {
+                        $result['processes'][$i]['_documents'] = array_values($locations);
+                        continue;
+                    }
+                    if (isset($locations[$docId])) {
+                        foreach ($locations[$docId] as $key => $value) {
+                            $result['processes'][$i]['_' . $key] = $value;
                         }
+                        continue;
                     }
                 }
             }

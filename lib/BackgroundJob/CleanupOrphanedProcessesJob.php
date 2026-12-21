@@ -27,7 +27,9 @@ class CleanupOrphanedProcessesJob extends TimedJob {
     }
 
     protected function run(mixed $argument): void {
-        $processes = $this->processMapper->findAll();
+        // A missing source may still have outstanding signatures or multiple pending PDFs.
+        // Only legacy saves have the result path directly on the process.
+        $processes = array_filter($this->processMapper->findAll(), static fn ($process) => $process->getFinishedPdfPath());
         if (empty($processes)) {
             return;
         }

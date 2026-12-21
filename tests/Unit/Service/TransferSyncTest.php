@@ -1,0 +1,125 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-FileCopyrightText: 2026 lambda9 GmbH <support@lambda9.de>
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+namespace OCA\IntegrationSignd\Tests\Unit\Service;
+
+use OCA\IntegrationSignd\Db\Transfer;
+use OCA\IntegrationSignd\Db\TransferMapper;
+use OCA\IntegrationSignd\Service\SignApiService;
+use OCA\IntegrationSignd\Service\TransferService;
+use OCA\IntegrationSignd\Service\TransferSync;
+use OCP\AppFramework\Utility\ITimeFactory;
+use OCP\Lock\ILockingProvider;
+use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
+
+class TransferSyncTest extends TestCase {
+    private TransferSync $sync;
+    private SignApiService $api;
+    private TransferMapper $mapper;
+    private TransferService $transfers;
+    private array $state = [];
+    private array $calls = [];
+    private array $pages = [];
+    private array $saved = [];
+
+    protected function setUp(): void {
+        $this->api = $this->createMock(SignApiService::class);
+        $this->api->method('getApiKey')->willReturn('key');
+        $this->api->method('finishedDocuments')->willReturnCallback(function (...$args) {
+            $this->calls[] = $args;
+            return array_shift($this->pages) ?? throw new \RuntimeException('Offline');
+        });
+        $this->mapper = $this->createMock(TransferMapper::class);
+        $this->mapper->method('instance')->willReturn('cloud');
+        $this->mapper->method('state')->willReturnCallback(fn () => $this->state);
+        $this->mapper->method('saveState')->willReturnCallback(function ($state) {
+            $this->state = $state;
+        });
+        $this->mapper->method('savePage')->willReturnCallback(function ($items, $state) {
+            $this->saved[] = $items;
+            $this->state = $state;
+        });
+        $this->transfers = $this->createMock(TransferService::class);
+        $clock = $this->createStub(ITimeFactory::class);
+        $clock->method('getTime')->willReturn(10000);
+        $this->sync = new TransferSync($this->api, $this->mapper, $this->transfers,
+            $this->createMock(ILockingProvider::class), $clock, $this->createMock(LoggerInterface::class));
+    }
+
+    private function document(string $id, bool $rejected, string $instance = 'cloud'): array {
+        return [
+            'documentId' => $id, 'multiProcessKey' => 'group', 'hasRejections' => $rejected,
+            'apiClientMetaData' => [
+                'applicationName' => 'nextcloud-signd',
+                'applicationMetaData' => ['ncUserId' => 'alice', 'ncFileId' => '42', 'ncInstanceId' => $instance],
+            ],
+        ];
+    }
+
+    public function testDisabledAndUnsafeFallbackDoNotPoll(): void {
+        $this->sync->run(true);
+        self::assertFalse($this->sync->status()['enabled']);
+        self::assertSame([], $this->calls);
+        $this->expectException(\InvalidArgumentException::class);
+        $this->sync->configure(true, 5, '../outside', false, 'INDIVIDUAL', false);
+    }
+
+    public function testBoundaryPagingGroupAndInterval(): void {
+        $this->pages = [
+            ['nextCursor' => 'start'],
+            ['documents' => [$this->document('a', true)], 'nextCursor' => 'one', 'hasMore' => true],
+            ['documents' => [$this->document('b', false)], 'nextCursor' => 'two', 'hasMore' => false],
+            ['nextCursor' => 'changed'],
+        ];
+        $this->sync->configure(true, 5, 'Final', true, 'COMPLETE', false);
+        $this->sync->run();
+        $this->sync->run();
+        self::assertSame(['LATEST', 'start', 'one'], array_column($this->calls, 3));
+        self::assertSame(['cloud', true, 'COMPLETE', 'start'], $this->calls[1]);
+        self::assertSame('group', $this->saved[0][0]->getProcessId());
+        self::assertSame(1, $this->saved[0][0]->getRejected());
+        self::assertSame(42, $this->saved[0][0]->getFileId());
+        self::assertSame('b', $this->saved[1][0]->getDocumentId());
+        self::assertSame(10000, $this->sync->status()['lastSuccess']);
+        $this->sync->configure(true, 10, 'Other', true, 'COMPLETE', false);
+        self::assertSame('two', $this->state['cursor']);
+        $this->sync->configure(true, 10, 'Other', false, 'COMPLETE', false);
+        self::assertSame('changed', $this->state['cursor']);
+        self::assertArrayNotHasKey('source', $this->sync->status());
+    }
+
+    public function testBackfillAndOutageResumeAtLastCommittedPage(): void {
+        $this->pages = [
+            ['nextCursor' => 'now'],
+            ['documents' => [$this->document('a', false)], 'nextCursor' => 'one', 'hasMore' => true],
+        ];
+        $this->mapper->method('due')->willReturn([Transfer::fromParams(['documentId' => 'queued'])], []);
+        $this->transfers->expects(self::once())->method('automatic')->with('queued');
+        $this->sync->configure(true, 5, 'Final', false, 'INDIVIDUAL', true);
+        $this->sync->run();
+        self::assertNull($this->calls[1][3]);
+        self::assertSame('one', $this->state['cursor']);
+        self::assertSame('TRANSFER_FAILED', $this->sync->status()['syncError']);
+        $this->pages[] = ['documents' => [], 'nextCursor' => 'end', 'hasMore' => false];
+        $this->sync->run(true);
+        self::assertSame('one', $this->calls[3][3]);
+        self::assertNull($this->sync->status()['syncError']);
+    }
+
+    public function testForeignInstanceCannotAdvanceCursor(): void {
+        $this->pages = [
+            ['nextCursor' => 'start'],
+            ['documents' => [$this->document('a', false, 'other')], 'nextCursor' => 'unsafe', 'hasMore' => false],
+        ];
+        $this->sync->configure(true, 5, 'Final', false, 'INDIVIDUAL', false);
+        $this->sync->run();
+        self::assertSame([], $this->saved);
+        self::assertSame('start', $this->state['cursor']);
+        self::assertSame('TRANSFER_FAILED', $this->sync->status()['syncError']);
+    }
+}

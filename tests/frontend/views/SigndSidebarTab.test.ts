@@ -174,7 +174,7 @@ describe('SigndSidebarTab', () => {
 
 	// ── Process actions ──
 
-	it('shows warning when download reports targetDirMissing', async () => {
+	it('shows the actual saved path after download', async () => {
 		const process = createProcess({
 			processId: 'proc-123',
 			meta: {
@@ -188,7 +188,6 @@ describe('SigndSidebarTab', () => {
 		mockedProcessApi.getByFileId.mockResolvedValue([process])
 		mockedProcessApi.download.mockResolvedValue({
 			path: '/contract_signed.pdf',
-			targetDirMissing: true,
 		})
 
 		const wrapper = mountTab()
@@ -198,9 +197,9 @@ describe('SigndSidebarTab', () => {
 		await list.vm.$emit('download', 'proc-123')
 		await flushPromises()
 
-		const warning = wrapper.find('.nc-note-card[data-type="warning"]')
-		expect(warning.exists()).toBe(true)
-		expect(warning.text()).toContain('home folder')
+		const success = wrapper.find('.nc-note-card[data-type="success"]')
+		expect(success.exists()).toBe(true)
+		expect(success.text()).toContain('Saved to')
 	})
 
 	it('calls notifyFileCreated after successful download', async () => {

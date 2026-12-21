@@ -8,7 +8,7 @@ Nextcloud app for integrating with [signd.it](https://signd.it) — digitally si
 
 - **Start PDF signing** — Launch signature processes directly from the file browser context menu
 - **Track status** — View signature status in the file sidebar (signers, progress)
-- **Download signed PDFs** — Retrieve finished signed documents back into your cloud
+- **Save finished PDFs** — Retrieve PDFs manually or automatically, including results of group signing processes
 - **Process overview** — See all running and completed signature processes at a glance, with filtering, search, and sorting
 - **Admin settings** — API key management via manual entry, login, or registration
 
@@ -34,6 +34,18 @@ Nextcloud app for integrating with [signd.it](https://signd.it) — digitally si
 1. Select a PDF file in the file browser
 2. Choose **"Digitally sign"** from the context menu
 3. The signd.it wizard opens — configure signers and start the process
+
+### Saving finished PDFs
+
+Automatic transfers are off by default. To enable them, configure Nextcloud cron and a signd.it server with the finished-documents API. In **Administration → signd.it → Automatic PDF transfers**, choose a fallback folder such as "Contracts/Finished" relative to each initiator's files. The app creates missing directories when needed.
+
+By default, the app checks every five minutes and saves each new PDF as soon as it is available. You can include PDFs with rejected signatures, wait until the entire group is ready, or import earlier results that signd.it still retains. Changing the filters starts a new selection. Choose the import option to include existing results. Already queued transfers are retained.
+
+The app saves the PDF beside the current source file. If the file was deleted, it uses the original folder by ID. If the folder cannot be identified or written to, the app uses the configured fallback. For manual saves before a fallback has been configured, it uses "signd.it" in the initiator's files. Older processes may lack the original folder ID.
+
+The original name is followed by "_signed" or "_rejected", a short document ID for groups and a number if needed to avoid collisions. Only the initiator can save a PDF manually. Deleting a saved PDF does not trigger an automatic replacement.
+
+Check **Automatic PDF transfers** for the last successful check, pending transfers and errors. After correcting a problem, use **Retry** on the affected document. Recovery depends on the PDF still being available on signd.it.
 
 ### Viewing status
 

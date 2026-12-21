@@ -70,6 +70,33 @@ describe('ProcessDetail', () => {
 		vi.clearAllMocks()
 	})
 
+	it('links each saved group member without offering actions on a missing document ID', () => {
+		const wrapper = mountDetail(createProcess({
+			documentId: null, multiProcessKey: 'group',
+			_documents: [
+				{ documentId: 'one', finishedPdfPath: '/alice/files/Final/one.pdf', finishedPdfFileId: 7 },
+				{ documentId: 'two', finishedPdfPath: null, finishedPdfDeleted: true },
+			],
+		}))
+		expect(wrapper.get('li.saved-path a').text()).toBe('/Final/one.pdf')
+		expect(wrapper.text()).toContain('two')
+		expect(wrapper.text()).not.toContain('Cancel process')
+		expect(wrapper.text()).not.toContain('Save finished PDF')
+	})
+
+	it('allows the initiator to restore a deleted group member by document ID', async () => {
+		mockedProcessApi.download.mockResolvedValue({ path: '/alice/files/Final/restored.pdf', fileId: 9 })
+		const wrapper = mountDetail(createProcess({
+			documentId: null, multiProcessKey: 'group', _canSave: true,
+			_documents: [{ documentId: 'child', finishedPdfPath: null, finishedPdfDeleted: true }],
+		}))
+		await wrapper.get('li.saved-path button').trigger('click')
+		await flushPromises()
+		expect(mockedProcessApi.download).toHaveBeenCalledWith('child')
+		expect(wrapper.emitted('refresh')).toHaveLength(1)
+		expect(wrapper.text()).toContain('/Final/restored.pdf')
+	})
+
 	it('shows download button when process is finished', () => {
 		const wrapper = mountDetail(createProcess({
 			signersCompleted: [{ id: 's1' }],
@@ -112,10 +139,9 @@ describe('ProcessDetail', () => {
 		expect(cancelBtn).toBeUndefined()
 	})
 
-	it('shows target dir warning on download', async () => {
+	it('shows the saved path after download', async () => {
 		mockedProcessApi.download.mockResolvedValue({
 			path: '/signed.pdf',
-			targetDirMissing: true,
 		})
 
 		const wrapper = mountDetail(createProcess({
@@ -130,7 +156,7 @@ describe('ProcessDetail', () => {
 
 		const success = wrapper.find('.nc-note-card[data-type="success"]')
 		expect(success.exists()).toBe(true)
-		expect(success.text()).toContain('home folder')
+		expect(success.text()).toContain('Saved to')
 	})
 
 	it('emits cancelled event after cancel', async () => {

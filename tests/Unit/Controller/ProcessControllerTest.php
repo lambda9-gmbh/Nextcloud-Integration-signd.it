@@ -11,12 +11,12 @@ use OCA\IntegrationSignd\Controller\ProcessController;
 use OCA\IntegrationSignd\Db\Process;
 use OCA\IntegrationSignd\Db\ProcessMapper;
 use OCA\IntegrationSignd\Service\SignApiService;
+use OCA\IntegrationSignd\Service\TransferService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Http;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
-use OCP\Files\NotFoundException;
 use OCP\Files\NotPermittedException;
 use OCP\IRequest;
 use OCP\IConfig;
@@ -27,6 +27,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
 class ProcessControllerTest extends TestCase {
+    private TransferService&MockObject $transfers;
     private SignApiService&MockObject $signApiService;
     private ProcessMapper&MockObject $processMapper;
     private IRootFolder&MockObject $rootFolder;
@@ -52,6 +53,7 @@ class ProcessControllerTest extends TestCase {
             $this->userSession,
             $this->config,
             $this->logger,
+            $this->transfers = $this->createMock(TransferService::class),
         );
     }
 
@@ -189,11 +191,10 @@ class ProcessControllerTest extends TestCase {
         $process->setFinishedPdfPath('/admin/files/Documents/contract_signed.pdf');
         $this->processMapper->method('findByFileId')->willReturn([$process]);
 
-        $file = $this->createMock(File::class);
-        $file->method('getId')->willReturn(99);
-        $this->rootFolder->method('get')
-            ->with('/admin/files/Documents/contract_signed.pdf')
-            ->willReturn($file);
+        $this->mockUser();
+        $this->transfers->method('locations')->willReturn(['proc-123' => [
+            'finishedPdfPath' => $process->getFinishedPdfPath(), 'finishedPdfFileId' => 99,
+        ]]);
 
         $this->signApiService->method('getMeta')->willReturn([
             'drafts' => [],
@@ -213,9 +214,10 @@ class ProcessControllerTest extends TestCase {
         $process->setFinishedPdfPath('/admin/files/Documents/contract_signed.pdf');
         $this->processMapper->method('findByFileId')->willReturn([$process]);
 
-        $this->rootFolder->method('get')
-            ->with('/admin/files/Documents/contract_signed.pdf')
-            ->willThrowException(new NotFoundException());
+        $this->mockUser();
+        $this->transfers->method('locations')->willReturn(['proc-123' => [
+            'finishedPdfPath' => null, 'finishedPdfDeleted' => true,
+        ]]);
 
         // DB should NOT be updated — path is kept so deletion is detected on every load
         $this->processMapper->expects($this->never())->method('update');
@@ -465,219 +467,31 @@ class ProcessControllerTest extends TestCase {
         $this->assertSame(Http::STATUS_UNAUTHORIZED, $response->getStatus());
     }
 
+    public function testDownloadDelegatesToSharedTransferService(): void {
+        $this->mockUser();
+        $this->transfers->expects(self::once())->method('manual')->with('doc-1', 'admin')
+            ->willReturn(['path' => '/admin/files/contract_signed.pdf', 'fileId' => 72]);
+        $result = $this->controller->download('doc-1');
+        self::assertSame(72, $result->getData()['fileId']);
+    }
+
     public function testDownloadReturns404WhenProcessNotFound(): void {
         $this->mockUser();
-        $this->processMapper->method('findByProcessId')
-            ->willThrowException(new DoesNotExistException(''));
-
-        $response = $this->controller->download('proc-123');
-
-        $this->assertSame(Http::STATUS_NOT_FOUND, $response->getStatus());
-    }
-
-    public function testDownloadReturnsCachedPathWhenAlreadyDownloaded(): void {
-        $this->mockUser();
-        $process = $this->createProcess();
-        $process->setFinishedPdfPath('/admin/files/contract_signed.pdf');
-        $this->processMapper->method('findByProcessId')->willReturn($process);
-
-        // File still exists in NC
-        $existingFile = $this->createMock(File::class);
-        $this->rootFolder->method('get')
-            ->with('/admin/files/contract_signed.pdf')
-            ->willReturn($existingFile);
-
-        // Should NOT call getFinishedPdf
-        $this->signApiService->expects($this->never())->method('getFinishedPdf');
-
-        $response = $this->controller->download('proc-123');
-        $data = $response->getData();
-
-        $this->assertSame('/admin/files/contract_signed.pdf', $data['path']);
-    }
-
-    public function testDownloadAllowsRedownloadWhenFileDeleted(): void {
-        $this->mockUser();
-        $process = $this->createProcess();
-        $process->setFinishedPdfPath('/admin/files/contract_signed.pdf');
-        $process->setTargetDir('/admin/files/Documents');
-        $this->processMapper->method('findByProcessId')->willReturn($process);
-
-        // Previously downloaded file was deleted
-        $this->rootFolder->method('get')
-            ->willReturnCallback(function (string $path) {
-                if ($path === '/admin/files/contract_signed.pdf') {
-                    throw new NotFoundException();
-                }
-                // Return target folder for the re-download path
-                $folder = $this->createMock(Folder::class);
-                $newFile = $this->createMock(File::class);
-                $newFile->method('getPath')->willReturn('/admin/files/Documents/contract_signed.pdf');
-                $newFile->method('getId')->willReturn(101);
-                $newFile->method('getSize')->willReturn(5000);
-                $newFile->method('getMTime')->willReturn(1700000000);
-                $folder->method('nodeExists')->willReturn(false);
-                $folder->method('newFile')->willReturn($newFile);
-                return $folder;
-            });
-
-        $this->signApiService->expects($this->once())
-            ->method('getFinishedPdf')
-            ->willReturn('%PDF-re-downloaded');
-
-        $this->processMapper->expects($this->once())->method('update');
-
-        $response = $this->controller->download('proc-123', 'contract.pdf');
-        $data = $response->getData();
-
-        $this->assertSame(200, $response->getStatus());
-        $this->assertSame(101, $data['fileId']);
-    }
-
-    public function testDownloadSavesToTargetDir(): void {
-        $this->mockUser();
-        $process = $this->createProcess();
-        $process->setTargetDir('/admin/files/Documents');
-        $this->processMapper->method('findByProcessId')->willReturn($process);
-
-        $this->signApiService->method('getFinishedPdf')->willReturn('%PDF-signed-content');
-
-        $newFile = $this->createMock(File::class);
-        $newFile->method('getPath')->willReturn('/admin/files/Documents/contract_signed.pdf');
-        $newFile->method('getId')->willReturn(99);
-        $newFile->method('getSize')->willReturn(45678);
-        $newFile->method('getMTime')->willReturn(1700000000);
-
-        $targetFolder = $this->createMock(Folder::class);
-        $targetFolder->method('nodeExists')->willReturn(false);
-        $targetFolder->method('newFile')->willReturn($newFile);
-        $this->rootFolder->method('get')
-            ->with('/admin/files/Documents')
-            ->willReturn($targetFolder);
-
-        $this->processMapper->expects($this->once())->method('update');
-
-        $response = $this->controller->download('proc-123', 'contract.pdf');
-        $data = $response->getData();
-
-        $this->assertSame('/admin/files/Documents/contract_signed.pdf', $data['path']);
-        $this->assertSame(99, $data['fileId']);
-        $this->assertSame(45678, $data['size']);
-        $this->assertSame(1700000000, $data['mtime']);
-        $this->assertSame('admin', $data['owner']);
-        $this->assertArrayNotHasKey('targetDirMissing', $data);
-    }
-
-    public function testDownloadFallsBackToUserRootWhenTargetDirDeleted(): void {
-        $this->mockUser();
-        $process = $this->createProcess();
-        $process->setTargetDir('/admin/files/DeletedFolder');
-        $this->processMapper->method('findByProcessId')->willReturn($process);
-
-        $this->signApiService->method('getFinishedPdf')->willReturn('%PDF-content');
-
-        $this->rootFolder->method('get')
-            ->willThrowException(new NotFoundException());
-
-        $newFile = $this->createMock(File::class);
-        $newFile->method('getPath')->willReturn('/admin/files/contract_signed.pdf');
-        $newFile->method('getId')->willReturn(50);
-        $newFile->method('getSize')->willReturn(1000);
-        $newFile->method('getMTime')->willReturn(1700000000);
-
-        $userFolder = $this->createMock(Folder::class);
-        $userFolder->method('nodeExists')->willReturn(false);
-        $userFolder->method('newFile')->willReturn($newFile);
-        $this->rootFolder->method('getUserFolder')->willReturn($userFolder);
-
-        $this->logger->expects($this->atLeastOnce())->method('warning');
-
-        $response = $this->controller->download('proc-123', 'contract.pdf');
-        $data = $response->getData();
-
-        $this->assertTrue($data['targetDirMissing']);
-    }
-
-    public function testDownloadHandlesDuplicateFilenames(): void {
-        $this->mockUser();
-        $process = $this->createProcess();
-        $process->setTargetDir('/admin/files/Documents');
-        $this->processMapper->method('findByProcessId')->willReturn($process);
-
-        $this->signApiService->method('getFinishedPdf')->willReturn('%PDF-content');
-
-        $newFile = $this->createMock(File::class);
-        $newFile->method('getPath')->willReturn('/admin/files/Documents/contract_signed_1.pdf');
-        $newFile->method('getId')->willReturn(77);
-        $newFile->method('getSize')->willReturn(2000);
-        $newFile->method('getMTime')->willReturn(1700000000);
-
-        $targetFolder = $this->createMock(Folder::class);
-        // First name exists, second doesn't
-        $targetFolder->method('nodeExists')
-            ->willReturnCallback(fn(string $name) => $name === 'contract_signed.pdf');
-        $targetFolder->expects($this->once())
-            ->method('newFile')
-            ->with('contract_signed_1.pdf', '%PDF-content')
-            ->willReturn($newFile);
-        $this->rootFolder->method('get')->willReturn($targetFolder);
-
-        $response = $this->controller->download('proc-123', 'contract.pdf');
-        $data = $response->getData();
-
-        $this->assertSame('contract_signed_1.pdf', $data['name']);
+        $this->transfers->method('manual')->willThrowException(new DoesNotExistException(''));
+        self::assertSame(404, $this->controller->download('missing')->getStatus());
     }
 
     public function testDownloadReturns507OnStorageFull(): void {
         $this->mockUser();
-        $process = $this->createProcess();
-        $process->setTargetDir('/admin/files/Documents');
-        $this->processMapper->method('findByProcessId')->willReturn($process);
-
-        $this->signApiService->method('getFinishedPdf')->willReturn('%PDF-content');
-
-        $targetFolder = $this->createMock(Folder::class);
-        $targetFolder->method('nodeExists')->willReturn(false);
-        $targetFolder->method('newFile')
-            ->willThrowException(new NotPermittedException());
-        $this->rootFolder->method('get')->willReturn($targetFolder);
-
-        $response = $this->controller->download('proc-123', 'contract.pdf');
-
-        $this->assertSame(Http::STATUS_INSUFFICIENT_STORAGE, $response->getStatus());
-        $this->assertSame('STORAGE_ERROR', $response->getData()['errorCode']);
+        $this->transfers->method('manual')->willThrowException(new NotPermittedException());
+        self::assertSame(507, $this->controller->download('full')->getStatus());
     }
 
-    public function testDownloadUpdatesDbWithPath(): void {
+    public function testDownloadChecksInitiator(): void {
         $this->mockUser();
-        $process = $this->createProcess();
-        $process->setTargetDir('/admin/files/Documents');
-        $this->processMapper->method('findByProcessId')->willReturn($process);
-
-        $this->signApiService->method('getFinishedPdf')->willReturn('%PDF-content');
-
-        $newFile = $this->createMock(File::class);
-        $newFile->method('getPath')->willReturn('/admin/files/Documents/signed.pdf');
-        $newFile->method('getId')->willReturn(88);
-        $newFile->method('getSize')->willReturn(3000);
-        $newFile->method('getMTime')->willReturn(1700000000);
-
-        $targetFolder = $this->createMock(Folder::class);
-        $targetFolder->method('nodeExists')->willReturn(false);
-        $targetFolder->method('newFile')->willReturn($newFile);
-        $this->rootFolder->method('get')->willReturn($targetFolder);
-
-        $this->processMapper->expects($this->once())
-            ->method('update')
-            ->with($this->callback(function (Process $p): bool {
-                $this->assertSame('/admin/files/Documents/signed.pdf', $p->getFinishedPdfPath());
-                return true;
-            }));
-
-        $this->controller->download('proc-123', 'doc.pdf');
+        $this->transfers->method('manual')->willThrowException(new \DomainException());
+        self::assertSame(403, $this->controller->download('foreign')->getStatus());
     }
-
-    // ── refresh ──
 
     public function testRefreshReturns404WhenNotFound(): void {
         $this->processMapper->method('findByProcessId')

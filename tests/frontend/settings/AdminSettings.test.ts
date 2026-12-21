@@ -70,6 +70,7 @@ const RegisterFormStub = {
 }
 
 const stubs = {
+	TransferSettings: true,
 	NcSettingsSection: NcSettingsSectionStub,
 	NcButton: NcButtonStub,
 	NcNoteCard: NcNoteCardStub,

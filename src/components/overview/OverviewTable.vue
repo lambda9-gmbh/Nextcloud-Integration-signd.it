@@ -28,9 +28,9 @@
                 </tr>
                 <tr
                     v-for="process in processes"
-                    :key="process.documentId"
+                    :key="process.documentId || process.multiProcessKey"
                     class="signd-overview-table__row"
-                    :class="{ 'signd-overview-table__row--selected': selectedId === process.documentId }"
+                    :class="{ 'signd-overview-table__row--selected': selectedId === (process.documentId || process.multiProcessKey) }"
                     @click="$emit('select', process)">
                     <td>{{ process.name || '—' }}</td>
                     <td>
@@ -151,6 +151,7 @@ export default defineComponent({
 
         getStatusClass(process: FoundProcess): string {
             if (process.cancelled) return 'error'
+            if (process.multiTotal) return process.multiFinished === process.multiTotal ? 'success' : 'pending'
             const pending = process.signersPending || []
             const completed = process.signersCompleted || []
             const rejected = process.signersRejected || []
@@ -160,6 +161,7 @@ export default defineComponent({
 
         getStatusLabel(process: FoundProcess): string {
             if (process.cancelled) return t('integration_signd', 'Cancelled')
+            if (process.multiTotal) return this.getStatusClass(process) === 'success' ? t('integration_signd', 'Completed') : t('integration_signd', 'Pending')
             const pending = process.signersPending || []
             const completed = process.signersCompleted || []
             const rejected = process.signersRejected || []
@@ -168,6 +170,7 @@ export default defineComponent({
         },
 
         getProgress(process: FoundProcess): string {
+            if (process.multiTotal) return [Number(process.multiFinished || 0), Number(process.multiTotal)].join(' / ')
             const completed = process.signersCompleted?.length || 0
             const rejected = process.signersRejected?.length || 0
             const pending = process.signersPending?.length || 0
