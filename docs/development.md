@@ -16,7 +16,7 @@ npm install
 # build the application
 npm run build
 
-# start the nextcloud container
+# start Nextcloud, PostgreSQL and the background job runner
 npm run up
 
 # enable the app (required only once)
@@ -35,7 +35,7 @@ Nextcloud: **http://localhost:8080** — login `admin` / `admin`
 
 | Command                    | Description                                          |
 |----------------------------|------------------------------------------------------|
-| `npm run up`               | Start Nextcloud + PostgreSQL                         |
+| `npm run up`               | Start Nextcloud, PostgreSQL and cron                 |
 | `NC_VERSION=34 npm run up` | Start a specific NC version                          |
 | `npm run down`             | Stop containers                                      |
 | `npm run build`            | Build frontend                                       |
@@ -49,11 +49,35 @@ Nextcloud: **http://localhost:8080** — login `admin` / `admin`
 
 Each NC version gets its own Docker volumes — no conflicts when switching.
 
+## Local background jobs
+
+`npm run up` starts the `cron` service once Nextcloud reports that it is installed.
+It runs `cron.php` every minute as `www-data` and shares the web container's
+Nextcloud files, app checkout and signd.it connection settings. This runs all
+due Nextcloud jobs. The PDF polling interval still applies. Stop any previous
+manual cron loop to avoid running two schedulers.
+
+After enabling the app, check the following without opening Nextcloud in a
+browser. The cron log should show PHP running as `www-data`. Once a run has
+finished, check the last execution time of `DownloadFinishedJob`. A fresh
+installation can take more than a minute to process the initial queue.
+
+```bash
+docker compose ps
+docker compose logs --tail=10 cron
+npm run occ -- config:app:get core lastcron
+npm run occ -- background-job:list | grep DownloadFinishedJob
+```
+
 ## Checking automatic transfers
 
 Use a signd.it build that provides GET /api/finished-documents (digisign #22777).
-Deploy the API before enabling the feature. An activation request checks the API
-and obtains the LATEST cursor immediately. Backfill starts without a cursor.
+Deploy the API before enabling the feature. Enabling transfers or changing the
+rejection or group filter captures the LATEST cursor when the settings are saved.
+By default, only PDFs that become available after that point are picked up.
+The optional import starts without a cursor and includes all still available
+matching PDFs from this Nextcloud instance. Already saved PDFs are skipped.
+Changing only the polling interval or fallback folder keeps the current cursor.
 An API URL or key change pauses polling until an administrator saves the settings
 again. Disabling transfers pauses queued work.
 

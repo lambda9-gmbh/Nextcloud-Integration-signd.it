@@ -1,25 +1,48 @@
+x-nextcloud: &nextcloud
+  image: nextcloud:${NC_VERSION:-35}
+  volumes:
+    - nextcloud_data:/var/www/html
+    - .:/var/www/html/custom_apps/integration_signd
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  environment: &nextcloud-env
+    SIGND_BASE_URL: http://host.docker.internal:7755
+
 services:
   nextcloud:
-    image: nextcloud:${NC_VERSION:-35}
+    <<: *nextcloud
     ports:
       - "8080:80"
-    volumes:
-      - nextcloud_data:/var/www/html
-      - .:/var/www/html/custom_apps/integration_signd
     environment:
-      - POSTGRES_HOST=db
-      - POSTGRES_DB=nextcloud
-      - POSTGRES_USER=nextcloud
-      - POSTGRES_PASSWORD=nextcloud
-      - NEXTCLOUD_ADMIN_USER=admin
-      - NEXTCLOUD_ADMIN_PASSWORD=admin
-      - NEXTCLOUD_TRUSTED_DOMAINS=localhost
-      - SIGND_BASE_URL=http://host.docker.internal:7755
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+      <<: *nextcloud-env
+      POSTGRES_HOST: db
+      POSTGRES_DB: nextcloud
+      POSTGRES_USER: nextcloud
+      POSTGRES_PASSWORD: nextcloud
+      NEXTCLOUD_ADMIN_USER: admin
+      NEXTCLOUD_ADMIN_PASSWORD: admin
+      NEXTCLOUD_TRUSTED_DOMAINS: localhost
     depends_on:
       db:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost/status.php | grep -q '\"installed\":true'"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+
+  cron:
+    <<: *nextcloud
+    depends_on:
+      nextcloud:
+        condition: service_healthy
+    # Keep one-minute polling testable with the image's built-in cron daemon.
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        echo '* * * * * php -f /var/www/html/cron.php' > /var/spool/cron/crontabs/www-data
+        exec /cron.sh
 
   db:
     image: postgres:16-alpine
