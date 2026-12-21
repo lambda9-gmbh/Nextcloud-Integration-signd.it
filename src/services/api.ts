@@ -120,6 +120,7 @@ export interface TransferOptions {
     interval: number
     folder: string
     includeRejected: boolean
+    backfill: boolean
     mode: 'INDIVIDUAL' | 'COMPLETE'
 }
 
@@ -135,8 +136,8 @@ export const transferApi = {
     async status(offset = 0): Promise<TransferStatus> {
         return (await axios.get(`${baseUrl}/settings/transfers`, { params: { offset } })).data
     },
-    async save(options: TransferOptions, backfill: boolean): Promise<TransferStatus> {
-        return (await axios.post(`${baseUrl}/settings/transfers`, { ...options, backfill })).data
+    async save(options: TransferOptions): Promise<TransferStatus> {
+        return (await axios.post(`${baseUrl}/settings/transfers`, options)).data
     },
     async retry(documentId = ''): Promise<TransferStatus> {
         return (await axios.post(`${baseUrl}/settings/transfers/retry`, { documentId })).data

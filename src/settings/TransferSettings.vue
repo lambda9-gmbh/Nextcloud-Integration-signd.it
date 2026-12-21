@@ -32,8 +32,8 @@
                             <input v-model="options.includeRejected" type="checkbox">
                             {{ t('integration_signd', 'Include PDFs with rejected signatures') }}
                         </label>
-                        <label v-if="resetCursor" class="choice">
-                            <input v-model="backfill" type="checkbox">
+                        <label class="choice">
+                            <input v-model="options.backfill" type="checkbox">
                             {{ t('integration_signd', 'Also import previously completed PDFs') }}
                         </label>
                     </template>
@@ -81,8 +81,7 @@ export default defineComponent({
     data() {
         return {
             status: null as TransferStatus | null,
-            options: { enabled: false, interval: 5, folder: '', mode: 'INDIVIDUAL', includeRejected: false } as TransferOptions,
-            backfill: false,
+            options: { enabled: false, interval: 5, folder: '', mode: 'INDIVIDUAL', includeRejected: false, backfill: false } as TransferOptions,
             offset: 0,
             busy: false,
             saved: false,
@@ -90,10 +89,6 @@ export default defineComponent({
         }
     },
     computed: {
-        resetCursor(): boolean {
-            return !this.status?.enabled || this.status.mode !== this.options.mode
-                || this.status.includeRejected !== this.options.includeRejected || this.status.syncError === 'TRANSFER_SOURCE'
-        },
         lastSuccess(): string {
             return this.status?.lastSuccess ? new Date(this.status.lastSuccess * 1000).toLocaleString() : '—'
         },
@@ -128,16 +123,13 @@ export default defineComponent({
         async load() {
             await this.request(() => transferApi.status())
             if (this.status) {
-                const { enabled, interval, folder, mode, includeRejected } = this.status
-                this.options = { enabled, interval, folder, mode, includeRejected }
+                const { enabled, interval, folder, mode, includeRejected, backfill } = this.status
+                this.options = { enabled, interval, folder, mode, includeRejected, backfill }
             }
         },
         async save() {
-            await this.request(() => transferApi.save(this.options, this.resetCursor && this.backfill))
-            if (!this.error) {
-                this.backfill = false
-                this.saved = true
-            }
+            await this.request(() => transferApi.save(this.options))
+            this.saved = !this.error
         },
         async retry(documentId = '') {
             await this.request(() => transferApi.retry(documentId))

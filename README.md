@@ -39,7 +39,9 @@ Nextcloud app for integrating with [signd.it](https://signd.it) — digitally si
 
 Automatic transfers are off by default. To enable them, configure Nextcloud cron and a signd.it server with the finished-documents API. In **Administration → signd.it → Automatic PDF transfers**, choose a fallback folder such as "Contracts/Finished" relative to each initiator's files. The app creates missing directories when needed.
 
-By default, the app checks every five minutes and saves each new PDF as soon as it is available. You can include PDFs with rejected signatures, wait until the entire group is ready, or import earlier results that signd.it still retains. Changing the filters starts a new selection. Choose the import option to include existing results. Already queued transfers are retained.
+By default, the app checks every five minutes and saves each new PDF as soon as it is available. You can include PDFs with rejected signatures or wait until the entire group is ready.
+
+You can select **Also import previously completed PDFs** at any time. The next check includes matching PDFs still available on signd.it. The app remembers your choice when you change filters or re-enable transfers. Routine checks continue from the last saved position. Already queued transfers are retained.
 
 The app saves the PDF beside the current source file. If the file was deleted, it uses the original folder by ID. If the folder cannot be identified or written to, the app uses the configured fallback. For manual saves before a fallback has been configured, it uses "signd.it" in the initiator's files. Older processes may lack the original folder ID.
 

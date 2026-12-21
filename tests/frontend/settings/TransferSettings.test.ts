@@ -7,7 +7,7 @@ import TransferSettings from '@/settings/TransferSettings.vue'
 import { transferApi, type TransferStatus } from '@/services/api'
 
 const defaults: TransferStatus = {
-	enabled: false, interval: 5, folder: '', mode: 'INDIVIDUAL', includeRejected: false,
+	enabled: false, interval: 5, folder: '', mode: 'INDIVIDUAL', includeRejected: false, backfill: false,
 	lastSuccess: null, syncError: null, pending: 0, errors: [],
 }
 
@@ -27,7 +27,7 @@ async function settings(status: TransferStatus) {
 describe('TransferSettings', () => {
 	afterEach(() => vi.restoreAllMocks())
 
-	it('requires a fallback folder and sends backfill only for a new selection', async () => {
+	it('requires a fallback folder and keeps the selected import option after saving', async () => {
 		const wrapper = await settings(defaults)
 		expect(wrapper.find('select').exists()).toBe(false)
 		await wrapper.get('input').setValue(true)
@@ -37,18 +37,30 @@ describe('TransferSettings', () => {
 		const checks = wrapper.findAll('input[type=checkbox]')
 		await checks[1].setValue(true)
 		await checks[2].setValue(true)
-		const options = { enabled: true, interval: 5, mode: 'COMPLETE' as const, folder: 'Final', includeRejected: true }
+		const options = { enabled: true, interval: 5, mode: 'COMPLETE' as const, folder: 'Final', includeRejected: true, backfill: true }
 		const save = vi.spyOn(transferApi, 'save').mockResolvedValue({ ...defaults, ...options })
 		await wrapper.get('form').trigger('submit')
 		await flushPromises()
-		expect(save).toHaveBeenCalledWith(options, true)
+		expect(save).toHaveBeenCalledWith(options)
 		expect(wrapper.text()).toContain('Settings saved.')
-		expect(wrapper.findAll('input[type=checkbox]')).toHaveLength(2)
-		await wrapper.get('form').trigger('submit')
-		expect(save).toHaveBeenLastCalledWith(options, false)
-		await flushPromises()
-		await wrapper.get('select').setValue('INDIVIDUAL')
 		expect(wrapper.findAll('input[type=checkbox]')).toHaveLength(3)
+		expect(wrapper.findAll<HTMLInputElement>('input[type=checkbox]')[2].element.checked).toBe(true)
+		await wrapper.get('select').setValue('INDIVIDUAL')
+		await wrapper.get('form').trigger('submit')
+		expect(save).toHaveBeenLastCalledWith({ ...options, mode: 'INDIVIDUAL' })
+	})
+
+	it('loads the saved preference and allows changing it without touching filters', async () => {
+		const status = { ...defaults, enabled: true, folder: 'Final', backfill: true }
+		const wrapper = await settings(status)
+		const checkbox = wrapper.findAll<HTMLInputElement>('input[type=checkbox]')[2]
+		expect(checkbox.element.checked).toBe(true)
+		const save = vi.spyOn(transferApi, 'save').mockResolvedValue({ ...status, backfill: false })
+		await checkbox.setValue(false)
+		await wrapper.get('form').trigger('submit')
+		await flushPromises()
+		expect(save).toHaveBeenCalledWith(expect.objectContaining({ backfill: false }))
+		expect(wrapper.findAll<HTMLInputElement>('input[type=checkbox]')[2].element.checked).toBe(false)
 	})
 
 	it('queries later pages of failed transfers', async () => {

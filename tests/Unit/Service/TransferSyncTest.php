@@ -111,6 +111,52 @@ class TransferSyncTest extends TestCase {
         self::assertNull($this->sync->status()['syncError']);
     }
 
+    public function testOptingInLaterRewindsOnceAndKeepsSubsequentChecksIncremental(): void {
+        $this->pages = [
+            ['nextCursor' => 'start'],
+            ['documents' => [$this->document('older', false)], 'nextCursor' => 'caught-up', 'hasMore' => false],
+            ['documents' => [], 'nextCursor' => 'later', 'hasMore' => false],
+        ];
+        $this->sync->configure(true, 5, 'Final', false, 'INDIVIDUAL', false);
+        unset($this->state['backfill']); // Existing settings from before the option was stored.
+        self::assertFalse($this->sync->status()['backfill']);
+
+        $this->sync->configure(true, 5, 'Final', false, 'INDIVIDUAL', true);
+        self::assertTrue($this->sync->status()['backfill']);
+        self::assertNull($this->state['cursor']);
+        $this->sync->run();
+        self::assertSame('older', $this->saved[0][0]->getDocumentId());
+
+        $this->sync->configure(true, 10, 'Other', false, 'INDIVIDUAL', true);
+        self::assertSame('caught-up', $this->state['cursor']);
+        $this->sync->run(true);
+        self::assertSame(['LATEST', null, 'caught-up'], array_column($this->calls, 3));
+        self::assertTrue($this->sync->status()['backfill']);
+
+        $this->sync->configure(true, 10, 'Other', false, 'INDIVIDUAL', false);
+        self::assertFalse($this->sync->status()['backfill']);
+        self::assertSame('later', $this->state['cursor']);
+    }
+
+    public function testBackfillPreferenceAppliesToNewFiltersAndSurvivesPausing(): void {
+        $this->pages = [
+            ['nextCursor' => 'start'],
+            ['documents' => [], 'nextCursor' => 'caught-up', 'hasMore' => false],
+            ['nextCursor' => 'filtered'],
+            ['nextCursor' => 'resumed'],
+        ];
+        $this->sync->configure(true, 5, 'Final', false, 'INDIVIDUAL', true);
+        $this->sync->run();
+        $this->sync->configure(true, 5, 'Final', true, 'COMPLETE', true);
+        self::assertSame(['cloud', true, 'COMPLETE', 'LATEST'], $this->calls[2]);
+        self::assertNull($this->state['cursor']);
+        $this->sync->configure(false, 5, 'Final', true, 'COMPLETE', true);
+        self::assertTrue($this->sync->status()['backfill']);
+        $this->sync->configure(true, 5, 'Final', true, 'COMPLETE', true);
+        self::assertNull($this->state['cursor']);
+        self::assertTrue($this->sync->status()['backfill']);
+    }
+
     public function testForeignInstanceCannotAdvanceCursor(): void {
         $this->pages = [
             ['nextCursor' => 'start'],

@@ -75,9 +75,12 @@ Use a signd.it build that provides GET /api/finished-documents (digisign #22777)
 Deploy the API before enabling the feature. Enabling transfers or changing the
 rejection or group filter captures the LATEST cursor when the settings are saved.
 By default, only PDFs that become available after that point are picked up.
-The optional import starts without a cursor and includes all still available
-matching PDFs from this Nextcloud instance. Already saved PDFs are skipped.
-Changing only the polling interval or fallback folder keeps the current cursor.
+The app stores the import preference with the transfer settings. Enabling it
+later resets the cursor once. With the option selected, a new selection also
+starts without a cursor and includes all still available matching PDFs from
+this Nextcloud instance. Already saved PDFs are skipped. Scheduled checks and
+"Check now" advance the same cursor. Clearing the option or changing only the
+polling interval or fallback folder keeps the current cursor.
 An API URL or key change pauses polling until an administrator saves the settings
 again. Disabling transfers pauses queued work.
 

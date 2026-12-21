@@ -16,7 +16,7 @@ use Psr\Log\LoggerInterface;
 class TransferSync {
     private const DEFAULTS = [
         'enabled' => false, 'interval' => 5, 'folder' => '',
-        'includeRejected' => false, 'mode' => 'INDIVIDUAL',
+        'includeRejected' => false, 'mode' => 'INDIVIDUAL', 'backfill' => false,
         'lastSuccess' => null, 'syncError' => null,
     ];
 
@@ -47,6 +47,7 @@ class TransferSync {
             $old = $this->mapper->state() + self::DEFAULTS;
             if (!$enabled) {
                 $old['enabled'] = false;
+                $old['backfill'] = $backfill;
                 $old['syncError'] = null;
                 $this->mapper->saveState($old);
                 return;
@@ -55,7 +56,7 @@ class TransferSync {
                 || !in_array($mode, ['INDIVIDUAL', 'COMPLETE'], true) || !$this->api->getApiKey()) {
                 throw new \InvalidArgumentException('Invalid transfer settings');
             }
-            $state = compact('enabled', 'interval', 'folder', 'includeRejected', 'mode')
+            $state = compact('enabled', 'interval', 'folder', 'includeRejected', 'mode', 'backfill')
                 + ['source' => $this->source(), 'lastAttempt' => 0] + $old;
             if (!$old['enabled'] || $old['mode'] !== $mode || $old['includeRejected'] !== $includeRejected
                 || $old['source'] !== $state['source']) {
@@ -64,6 +65,9 @@ class TransferSync {
                 $state['cursor'] = $backfill ? null : $latest['nextCursor'];
                 $state['lastSuccess'] = null;
                 $state['syncError'] = null;
+            } elseif ($backfill && !$old['backfill']) {
+                // Opting in later rewinds the current selection only once.
+                $state['cursor'] = null;
             }
             $this->mapper->saveState($state);
         });
